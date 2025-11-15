@@ -2,18 +2,20 @@
 // Created by patryk on 11/15/25.
 //
 
-#ifndef SUMCLUSTERSIMPL_H
-#define SUMCLUSTERSIMPL_H
+#ifndef SUMCLUSTERSIMPL_HPP
+#define SUMCLUSTERSIMPL_HPP
 #include "baseAlg.hpp"
+
+struct AlgData;
 
 class SumClustersImpl final : public BaseAlg {
 public:
-    SumClustersImpl();
+    SumClustersImpl(const AlgData& data, int maxIterations, int threshold): BaseAlg(data, maxIterations, threshold) {};
     ~SumClustersImpl() override;
 
-    void preprocessData() override;
+    void preprocessData();
 
     void run() override;
 };
 
-#endif //SUMCLUSTERSIMPL_H
+#endif //SUMCLUSTERSIMPL_HPP

@@ -2,8 +2,9 @@
 // Created by patryk on 11/15/25.
 //
 
-#ifndef DATAPARSER_H
-#define DATAPARSER_H
+#ifndef DATAPARSER_HPP
+#define DATAPARSER_HPP
+#include "types.h"
 #include "CLI/TypeTools.hpp"
 
 
@@ -12,7 +13,7 @@ class DataParser {
 public:
     DataParser(const char* f): filename(f) {}
     ~DataParser();
-    void parse();
+    AlgData parse();
 };
 
-#endif //DATAPARSER_H
+#endif //DATAPARSER_HPP

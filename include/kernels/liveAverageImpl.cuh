@@ -4,5 +4,38 @@
 
 #ifndef LIVEAVERAGEIMPL_CUH
 #define LIVEAVERAGEIMPL_CUH
+#include "cuda_runtime.h"
+
+__global__ void updatePoints(
+    int N,
+    int k,
+    int n,
+    int* membershipChanges,
+    const double* d_points,
+    const double* d_clusters,
+    int* d_membership,
+    double* d_clusterSums,
+    int* d_clusterCount
+    );
+
+__global__ void updateClusters(
+    int N,
+    int k,
+    int n,
+    const double* d_clusters,
+    double* d_clusterSums,
+    int* d_clusterCount
+    );
+
+//todo simple reduction sum can be done with thrust for now
+__global__ void determineInitialClusterAverages(
+    int N,
+    int k,
+    int n,
+    const double* d_points,
+    double* d_clusters,
+    const double* d_clusterSums,
+    const int* d_clusterCount
+    );
 
 #endif //LIVEAVERAGEIMPL_CUH
