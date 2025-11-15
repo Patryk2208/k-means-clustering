@@ -4,16 +4,23 @@
 
 #ifndef DATAPARSER_HPP
 #define DATAPARSER_HPP
-#include "types.h"
-#include "CLI/TypeTools.hpp"
+#include "logger.hpp"
+#include "ProgramConfig.hpp"
+#include "CLI/App.hpp"
 
 
 class DataParser {
-    const char* filename;
+private:
+    CLI::App app_;
+    ProgramConfig appConfig_;
+    Logger logger_;
 public:
-    DataParser(const char* f): filename(f) {}
-    ~DataParser();
-    AlgData parse();
+    DataParser();
+    ~DataParser() = default;
+    ProgramConfig& parse(int argc, char **argv);
+    void getDataFromFile();
+    void readBinaryData();
+    void readTextData();
 };
 
 #endif //DATAPARSER_HPP
