@@ -5,7 +5,7 @@
 #ifndef DATAPARSER_HPP
 #define DATAPARSER_HPP
 #include "logger.hpp"
-#include "ProgramConfig.hpp"
+#include "programConfig.hpp"
 #include "CLI/App.hpp"
 
 
@@ -13,7 +13,6 @@ class DataParser {
 private:
     CLI::App app_;
     ProgramConfig appConfig_;
-    Logger logger_;
 public:
     DataParser();
     ~DataParser() = default;
@@ -21,6 +20,8 @@ public:
     void getDataFromFile();
     void readBinaryData();
     void readTextData();
+
+    void writeResults(const int* membership, const double* clusters);
 };
 
 #endif //DATAPARSER_HPP

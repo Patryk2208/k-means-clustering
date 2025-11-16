@@ -10,7 +10,7 @@ __global__ void updatePoints(
     int N,
     int k,
     int n,
-    int* membershipChanges,
+    int* d_membershipChanges,
     const double* d_points,
     const double* d_clusters,
     int* d_membership,

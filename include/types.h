@@ -7,36 +7,19 @@
 
 #endif //TYPES_H
 
-typedef struct nPoint {
-    int n; //dim
-    double* p;
-
-    nPoint() : n(0), p(nullptr) {}
-    nPoint(const nPoint&) = delete;
-    nPoint& operator=(const nPoint&) = delete;
-    nPoint(nPoint&& other) noexcept : n(other.n), p(other.p) {
-        other.p = nullptr;
-        other.n = 0;
-    }
-
-    ~nPoint() {
-        delete[] p;
-    }
-} nPoint;
-
 typedef struct AlgData {
-    int N; // points count
-    int n; //dimensions of a point
-    int k; //cluster count
-    nPoint* points;
+    int N_; // points count
+    int n_; //dimensions of a point
+    int k_; //cluster count
+    double* points_; //points read from file in AoS
 
-    AlgData() : N(0), n(0), k(0), points(nullptr) {}
+    AlgData() : N_(0), n_(0), k_(0), points_(nullptr) {}
     AlgData(const AlgData&) = delete;
     AlgData& operator=(const AlgData&) = delete;
     AlgData(AlgData&& other) noexcept
-        : N(other.N), n(other.n), k(other.k), points(other.points) {
-        other.points = nullptr;
-        other.N = other.n = other.k = 0;
+        : N_(other.N_), n_(other.n_), k_(other.k_), points_(other.points_) {
+        other.points_ = nullptr;
+        other.N_ = other.n_ = other.k_ = 0;
     }
 
     ~AlgData() {
@@ -44,27 +27,14 @@ typedef struct AlgData {
     }
 
     bool allocatePoints() {
-        if (N <= 0 || n <= 0) return false;
+        if (N_ <= 0 || n_ <= 0) return false;
         clear();
-        points = new nPoint[N];
-
-        for (int i = 0; i < N; ++i) {
-            points[i].n = n;
-            points[i].p = new double[n];
-            if (!points[i].p) {
-                for (int j = 0; j < i; ++j) {
-                    delete[] points[j].p;
-                }
-                delete[] points;
-                points = nullptr;
-                return false;
-            }
-        }
+        points_ = new double[N_ * n_];
         return true;
     }
 
     void clear() {
-        delete[] points;
-        points = nullptr;
+        delete[] points_;
+        points_ = nullptr;
     }
 } AlgData;

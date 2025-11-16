@@ -11,7 +11,7 @@ __global__ void updatePoints(
     const int N,
     const int k,
     const int n,
-    int* membershipChanges,
+    int* d_membershipChanges,
     const double *d_points,
     const double *d_clusters,
     int *d_membership,
@@ -41,7 +41,7 @@ __global__ void updatePoints(
     if (closest_cluster != d_membership[pointId]) {
 
         //we increment changes of clusters for the stop condition
-        atomicAdd(membershipChanges, 1);
+        atomicAdd(d_membershipChanges, 1);
 
         //since it changed clusters we add to the new cluster's sum and subtract from the old cluster's sum atomically
         //this way we do not need to calculate the new centroid averages later
@@ -49,8 +49,8 @@ __global__ void updatePoints(
         atomicSub(&d_clusterCount[d_membership[pointId]], 1);
         for (auto i = 0; i < n; ++i) {
             const auto val = d_points[pointId * N + i];
-            atomicAdd(&d_clusterSums[d_membership[pointId] * N + i], val);
             atomicAdd(&d_clusterSums[closest_cluster * N + i], val);
+            atomicAdd(&d_clusterSums[d_membership[pointId] * N + i], -val); //todo find atomicSub for doubles
         }
 
         d_membership[pointId] = closest_cluster;

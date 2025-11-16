@@ -13,12 +13,16 @@ protected:
     int N_; //points_ count
     int n_; //dim
     int k_; //cluster count
-    nPoint* points_; //points_
+    double* c_points_;
+    double* c_clusters_;
+    int* c_membership_;
 public:
-    BaseAlg(const AlgData &data, int maxIterations, int threshold) : N_(data.N), n_(data.n), k_(data.k),
-        points_(data.points), membershipChangesThreshold_(threshold), maxIterations_(maxIterations) {}
-    virtual ~BaseAlg();
-    virtual void run() = 0;
+    BaseAlg(const AlgData &data, double *result_clusters, int *result_membership, int maxIterations,
+            int threshold) : N_(data.N_), n_(data.n_), k_(data.k_), membershipChangesThreshold_(threshold),
+                             maxIterations_(maxIterations), c_points_(data.points_), c_clusters_(result_clusters),
+                             c_membership_(result_membership) {}
+    virtual ~BaseAlg() = 0;
+    virtual void run() const = 0;
 };
 
 #endif //BASEALG_HPP

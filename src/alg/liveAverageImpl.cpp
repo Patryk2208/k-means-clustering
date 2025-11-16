@@ -5,44 +5,19 @@
 #include "alg/liveAverageImpl.hpp"
 #include "kernels/liveAverageImpl.cuh"
 
+#include <format>
+
 #include "macros.cuh"
 #include "cuda_runtime.h"
 #include <cccl/thrust/device_vector.h>
 #include <cccl/thrust/host_vector.h>
 #include <cccl/thrust/execution_policy.h>
 
+#include "app/logger.hpp"
 
-LiveAverageImpl::~LiveAverageImpl() {
-
-}
-
-void LiveAverageImpl::run() {
+void LiveAverageImpl::run() const {
     //host variables init
-    auto c_points = new double[n_ * N_]; //points_ in AoS style, better for this approach
-    for (int i = 0; i < N_; i++) {
-        for (int j = 0; j < n_; j++) {
-            c_points[i * N_ + j] = points_[i].p[j];
-        }
-    }
-
-    /*auto c_pointsSoA = new double[n_ * N_];
-    for (int i = 0; i < n_; i++) {
-        for (int j = 0; j < N_; j++) {
-            c_pointsSoA[i * N_ + j] = c_points[j * N_ + i];
-        }
-    }*/
-
-    auto c_clusters = new double[n_ * k_]; //cluster positions
-    for (int i = 0; i < k_; i++) {
-        for (int j = 0; j < n_; j++) {
-            c_clusters[i * k_ + j] = c_points[i * N_ + j];
-        }
-    }
-
-    auto c_membership = new int[N_]; //cluster number for each point
-    for (int i = 0; i < N_; i++) {
-        c_membership[i] = -1;
-    }
+    //c_points, c_clusters and c_membership already initialized
 
     auto c_membershipChanges = new int;
 
@@ -64,19 +39,19 @@ void LiveAverageImpl::run() {
         CUDA_CHECK(cudaMalloc(&d_clusterCount, k_ * sizeof(int)));
     }
     catch (CudaException& e) {
-        printf("%s\n_", e.what());
+        Logger::error(std::format("{}\n_", e.what()));
         goto CLEANUP;
     }
     //device variables copy
     try {
         CUDA_CHECK(cudaMemset(d_membershipChanges, 0, sizeof(int)));
-        CUDA_CHECK(cudaMemcpy(d_points, c_points, n_ * N_ * sizeof(double), cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(d_points, c_points_, n_ * N_ * sizeof(double), cudaMemcpyHostToDevice));
         //CUDA_CHECK(cudaMemcpy(d_pointsSoA, c_pointsSoA, n_ * N_ * sizeof(double), cudaMemcpyHostToDevice));
-        CUDA_CHECK(cudaMemcpy(d_clusters, c_clusters, n_ * k_ * sizeof(double), cudaMemcpyHostToDevice));
-        CUDA_CHECK(cudaMemcpy(d_membership, d_membership, N_ * sizeof(int), cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(d_clusters, c_clusters_, n_ * k_ * sizeof(double), cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(d_membership, c_membership_, N_ * sizeof(int), cudaMemcpyHostToDevice));
     }
     catch (CudaException& e) {
-        printf("%s\n_", e.what());
+        Logger::error(std::format("{}\n_", e.what()));
         goto CLEANUP;
     }
     //grid and block sizes
@@ -93,12 +68,12 @@ void LiveAverageImpl::run() {
         updatePoints<<<pointsUpdateGridSize, pointsUpdateBlockSize>>>(
                 N_, k_, n_, d_membershipChanges, d_points, d_clusters, d_membership, d_clusterSums, d_clusterCount);
         KERNEL_CHECK();
-        CUDA_CHECK(cudaMemcpy(c_membership, d_membership, N_ * sizeof(int), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(c_membership_, d_membership, N_ * sizeof(int), cudaMemcpyDeviceToHost));
 
         auto c_pointsSoA = thrust::host_vector<double>(n_ * N_);
         for (int i = 0; i < n_; i++) {
             for (int j = 0; j < N_; j++) {
-                c_pointsSoA[i * N_ + j] = c_points[j * N_ + i];
+                c_pointsSoA[i * N_ + j] = c_points_[j * N_ + i];
             }
         }
         auto d_pointsSoA = thrust::device_vector<double>(N_ * n_);
@@ -125,7 +100,7 @@ void LiveAverageImpl::run() {
         }
     }
     catch (CudaException& e) {
-        printf("%s\n_", e.what());
+        Logger::error(std::format("{}\n_", e.what()));
         goto CLEANUP;
     }
 
@@ -133,10 +108,7 @@ void LiveAverageImpl::run() {
 
 CLEANUP:
     delete c_membershipChanges;
-    delete[] c_points;
     //delete[] c_pointsSoA;
-    delete[] c_membership;
-    delete[] c_clusters;
     cudaFree(d_membershipChanges);
     cudaFree(d_points);
     cudaFree(d_clusters);
@@ -146,7 +118,7 @@ CLEANUP:
 }
 
 void LiveAverageImpl::computeClusterSumsAndCount(const double* d_points, const int* d_membership,
-    double* d_cluster_sums, int* d_cluster_counts) {
+    double* d_cluster_sums, int* d_cluster_counts) const {
 
     thrust::device_ptr<double> points_ptr(d_points);
     thrust::device_ptr<int> membership_ptr(d_membership);

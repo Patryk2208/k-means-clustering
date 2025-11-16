@@ -10,12 +10,14 @@ struct AlgData;
 
 class LiveAverageImpl final : public BaseAlg {
 public:
-    LiveAverageImpl(const AlgData& data, int maxIterations, int threshold): BaseAlg(data, maxIterations, threshold) {}
-    ~LiveAverageImpl() override;
+    LiveAverageImpl(const AlgData &data, double *result_clusters, int *result_membership, int maxIterations,
+                    int threshold): BaseAlg(data, result_clusters, result_membership, maxIterations, threshold) {}
 
-    void run() override;
+    ~LiveAverageImpl() override = default;
+
+    void run() const override;
     void computeClusterSumsAndCount(const double *d_points, const int *d_membership,
-        double *d_cluster_sums, int *d_cluster_counts);
+        double *d_cluster_sums, int *d_cluster_counts) const;
 };
 
 #endif //LIVEAVERAGEIMPL_HPP

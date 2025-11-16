@@ -4,15 +4,7 @@
 
 #include "../../include/alg/sumClustersImpl.hpp"
 
-SumClustersImpl::~SumClustersImpl() {
-
-}
-
-void SumClustersImpl::preprocessData() {
-
-}
-
-void SumClustersImpl::run() {
+void SumClustersImpl::run() const {
 
 }
 

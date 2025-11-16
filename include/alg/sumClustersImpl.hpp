@@ -10,12 +10,10 @@ struct AlgData;
 
 class SumClustersImpl final : public BaseAlg {
 public:
-    SumClustersImpl(const AlgData& data, int maxIterations, int threshold): BaseAlg(data, maxIterations, threshold) {};
-    ~SumClustersImpl() override;
-
-    void preprocessData();
-
-    void run() override;
+    SumClustersImpl(const AlgData &data, double *result_clusters, int *result_membership, int maxIterations,
+                    int threshold): BaseAlg(data, result_clusters, result_membership, maxIterations, threshold) {}
+    ~SumClustersImpl() override = default;
+    void run() const override;
 };
 
 #endif //SUMCLUSTERSIMPL_HPP
