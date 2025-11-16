@@ -33,9 +33,10 @@ __global__ void determineInitialClusterAverages(
     int k,
     int n,
     const double* d_points,
-    double* d_clusters,
-    const double* d_clusterSums,
-    const int* d_clusterCount
+    const double* d_clusters,
+    const int* d_membership,
+    double* d_clusterSums,
+    int* d_clusterCount
     );
 
 #endif //LIVEAVERAGEIMPL_CUH

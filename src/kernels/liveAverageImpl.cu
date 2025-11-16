@@ -19,6 +19,7 @@ __global__ void updatePoints(
     int *d_clusterCount) {
 
     const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
+    if (pointId >= N) return;
 
     //updating distance from all cluster centroids
     auto min_dist = DBL_MAX;
@@ -26,7 +27,7 @@ __global__ void updatePoints(
     for (int cluster_id = 0; cluster_id < k; cluster_id++) {
         double dist = 0.0;
         for (int i = 0; i < n; ++i) {
-            auto diff = d_points[pointId * N + i] - d_clusters[cluster_id * k + i];
+            auto diff = d_points[pointId * n + i] - d_clusters[cluster_id * k + i];
             dist += diff * diff;
         }
 
@@ -48,9 +49,9 @@ __global__ void updatePoints(
         atomicAdd(&d_clusterCount[closest_cluster], 1);
         atomicSub(&d_clusterCount[d_membership[pointId]], 1);
         for (auto i = 0; i < n; ++i) {
-            const auto val = d_points[pointId * N + i];
-            atomicAdd(&d_clusterSums[closest_cluster * N + i], val);
-            atomicAdd(&d_clusterSums[d_membership[pointId] * N + i], -val); //todo find atomicSub for doubles
+            const auto val = d_points[pointId * n + i];
+            atomicAdd(&d_clusterSums[closest_cluster * n + i], val);
+            atomicAdd(&d_clusterSums[d_membership[pointId] * n + i], -val); //todo find atomicSub for doubles
         }
 
         d_membership[pointId] = closest_cluster;
@@ -74,4 +75,17 @@ __global__ void updateClusters(
         const auto newPos = d_clusterSums[clusterId * k + i] / clusterCount;
         d_clusters[clusterId * k + i] = newPos;
     }
+}
+
+__global__ void determineInitialClusterAverages(
+    int N,
+    int k,
+    int n,
+    const double* d_points,
+    const double* d_clusters,
+    const int* d_membership,
+    double* d_clusterSums,
+    int* d_clusterCount
+    ) {
+
 }

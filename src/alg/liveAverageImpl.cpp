@@ -12,19 +12,20 @@
 #include <cccl/thrust/device_vector.h>
 #include <cccl/thrust/host_vector.h>
 #include <cccl/thrust/execution_policy.h>
+#include <cccl/thrust/sort.h>
+#include <cccl/thrust/iterator/constant_iterator.h>
 
 #include "app/logger.hpp"
 
 void LiveAverageImpl::run() const {
     //host variables init
-    //c_points, c_clusters and c_membership already initialized
 
+    //c_points, c_clusters and c_membership already initialized
     auto c_membershipChanges = new int;
 
     //device variables init
     int* d_membershipChanges;
     double* d_points;
-    //double* d_pointsSoA;
     double* d_clusters;
     int* d_membership;
     double* d_clusterSums;
@@ -32,7 +33,6 @@ void LiveAverageImpl::run() const {
     try {
         CUDA_CHECK(cudaMalloc(&d_membershipChanges, sizeof(int)));
         CUDA_CHECK(cudaMalloc(&d_points, n_ * N_ * sizeof(double))); //AoS
-        //CUDA_CHECK(cudaMalloc(&d_pointsSoA, n_ * N_ * sizeof(double))); //SoA
         CUDA_CHECK(cudaMalloc(&d_clusters, n_ * k_ * sizeof(double))); //AoS
         CUDA_CHECK(cudaMalloc(&d_membership, N_ * sizeof(int)));
         CUDA_CHECK(cudaMalloc(&d_clusterSums, n_ * k_ * sizeof(double))); //AoS
@@ -42,11 +42,11 @@ void LiveAverageImpl::run() const {
         Logger::error(std::format("{}\n_", e.what()));
         goto CLEANUP;
     }
+
     //device variables copy
     try {
         CUDA_CHECK(cudaMemset(d_membershipChanges, 0, sizeof(int)));
         CUDA_CHECK(cudaMemcpy(d_points, c_points_, n_ * N_ * sizeof(double), cudaMemcpyHostToDevice));
-        //CUDA_CHECK(cudaMemcpy(d_pointsSoA, c_pointsSoA, n_ * N_ * sizeof(double), cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(d_clusters, c_clusters_, n_ * k_ * sizeof(double), cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(d_membership, c_membership_, N_ * sizeof(int), cudaMemcpyHostToDevice));
     }
@@ -67,20 +67,7 @@ void LiveAverageImpl::run() const {
         // initial reduction of clusterSums and clusterCount
         updatePoints<<<pointsUpdateGridSize, pointsUpdateBlockSize>>>(
                 N_, k_, n_, d_membershipChanges, d_points, d_clusters, d_membership, d_clusterSums, d_clusterCount);
-        KERNEL_CHECK();
-        CUDA_CHECK(cudaMemcpy(c_membership_, d_membership, N_ * sizeof(int), cudaMemcpyDeviceToHost));
-
-        auto c_pointsSoA = thrust::host_vector<double>(n_ * N_);
-        for (int i = 0; i < n_; i++) {
-            for (int j = 0; j < N_; j++) {
-                c_pointsSoA[i * N_ + j] = c_points_[j * N_ + i];
-            }
-        }
-        auto d_pointsSoA = thrust::device_vector<double>(N_ * n_);
-        thrust::copy(c_pointsSoA.begin(), c_pointsSoA.end(), d_pointsSoA.begin());
-        for (auto i = 0; i < n_; ++i) {
-            auto sum = thrust::reduce(d_pointsSoA.begin(), d_pointsSoA.end(), 0.0);
-        }
+        computeClusterSumsAndCount(d_points, d_membership, d_clusterSums, d_clusterCount);
 
         //main loop
         auto counter = 0;
@@ -105,10 +92,16 @@ void LiveAverageImpl::run() const {
     }
 
     //results
+    try {
+        CUDA_CHECK(cudaMemcpy(c_clusters_, d_clusters, n_ * k_ * sizeof(double), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(c_membership_, d_membership, N_ * sizeof(int), cudaMemcpyDeviceToHost));
+    }
+    catch (CudaException& e) {
+        Logger::error(std::format("{}\n_", e.what()));
+    }
 
 CLEANUP:
     delete c_membershipChanges;
-    //delete[] c_pointsSoA;
     cudaFree(d_membershipChanges);
     cudaFree(d_points);
     cudaFree(d_clusters);
@@ -117,42 +110,65 @@ CLEANUP:
     cudaFree(d_clusterCount);
 }
 
+struct aos_to_soa_converter {
+    int N;
+    int n;
+    const double* points_aos;
+    thrust::device_vector<double>& points_soa;
+
+    aos_to_soa_converter(int N, int n, const double *points_aos,
+        thrust::device_vector<double> &points_soa): N(N), n(n), points_aos(points_aos), points_soa(points_soa) {}
+
+    __host__ __device__ void operator()(int pointId) const {
+        for (int dim = 0; dim < n; ++dim) {
+            points_soa[dim * N + pointId] = points_aos[pointId * n + dim];
+        }
+    }
+};
+
 void LiveAverageImpl::computeClusterSumsAndCount(const double* d_points, const int* d_membership,
-    double* d_cluster_sums, int* d_cluster_counts) const {
+    double* d_clusterSums, int* d_clusterCount) const {
+    auto thrust_pointsSoA = thrust::device_vector<double>(N_ * n_);
+    auto thrust_membership = thrust::device_vector<int>(d_membership, d_membership + N_);
+    auto thrust_clusterCount = thrust::device_ptr<int>(d_clusterCount);
+    auto thrust_clusterSums = thrust::device_ptr<double>(d_clusterSums);
 
-    thrust::device_ptr<double> points_ptr(d_points);
-    thrust::device_ptr<int> membership_ptr(d_membership);
-    thrust::device_ptr<double> sums_ptr(d_cluster_sums);
-    thrust::device_ptr<int> counts_ptr(d_cluster_counts);
-
-    thrust::fill_n(thrust::device, sums_ptr, k_ * n_, 0.0);
-    thrust::fill_n(thrust::device, counts_ptr, k_, 0);
-
-
-
-    /*auto point_indices = thrust::make_counting_iterator(0);
-
-    for (int d = 0; d < n_; d++) {
-        auto get_dim_value = [=] __device__ (int idx) {
-            return points_ptr[idx * N_ + d];
-        };
-
-        auto dim_values = thrust::make_transform_iterator(point_indices, get_dim_value);
-
-        thrust::reduce_by_key(
+    //convert to SoA
+    for (int dim = 0; dim < n_; ++dim) {
+        thrust::for_each(
             thrust::device,
-            membership_ptr, membership_ptr + N_,
-            dim_values,
-            thrust::make_discard_iterator(),
-            sums_ptr + d
+            thrust::make_counting_iterator(0),
+            thrust::make_counting_iterator(N_),
+            aos_to_soa_converter(N_, n_, d_points, thrust_pointsSoA)
         );
     }
 
+    //sort membership and points
+    thrust::device_vector<int> sorted_membership;
+    for (int dim = 0; dim < n_; ++dim) {
+        sorted_membership = thrust_membership;
+        thrust::sort_by_key(
+            sorted_membership.begin(),
+            sorted_membership.end(),
+            thrust_pointsSoA.begin() + dim * N_
+        );
+    }
+
+    //compute cluster counts
     thrust::reduce_by_key(
-        thrust::device,
-        membership_ptr, membership_ptr + N_,
-        thrust::constant_iterator<int>(1),
+        sorted_membership.begin(), sorted_membership.end(),
+        thrust::make_constant_iterator(1),
         thrust::make_discard_iterator(),
-        counts_ptr
-    );*/
+        thrust_clusterCount
+    );
+
+    //compute cluster sums
+    for (int dim = 0; dim < n_; ++dim) {
+        thrust::reduce_by_key(
+            sorted_membership.begin(), sorted_membership.end(),
+            thrust_pointsSoA.begin() + dim * N_,
+            thrust::make_discard_iterator(),
+            thrust_clusterSums + dim * k_
+        );
+    }
 }
