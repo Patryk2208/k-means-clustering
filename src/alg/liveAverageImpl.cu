@@ -3,7 +3,7 @@
 //
 
 #include "alg/liveAverageImpl.hpp"
-#include "kernels/liveAverageImpl.cuh"
+#include "kernels/liveAverageImplKernels.cuh"
 
 #include <format>
 
@@ -18,68 +18,55 @@
 #include "app/logger.hpp"
 
 void LiveAverageImpl::run() const {
-    //host variables init
-
-    //c_points, c_clusters and c_membership already initialized
-    auto c_membershipChanges = new int;
-
-    //device variables init
-    int* d_membershipChanges;
-    double* d_points;
-    double* d_clusters;
-    int* d_membership;
-    double* d_clusterSums;
-    int* d_clusterCount;
     try {
-        CUDA_CHECK(cudaMalloc(&d_membershipChanges, sizeof(int)));
-        CUDA_CHECK(cudaMalloc(&d_points, n_ * N_ * sizeof(double))); //AoS
-        CUDA_CHECK(cudaMalloc(&d_clusters, n_ * k_ * sizeof(double))); //AoS
-        CUDA_CHECK(cudaMalloc(&d_membership, N_ * sizeof(int)));
-        CUDA_CHECK(cudaMalloc(&d_clusterSums, n_ * k_ * sizeof(double))); //AoS
-        CUDA_CHECK(cudaMalloc(&d_clusterCount, k_ * sizeof(int)));
-    }
-    catch (CudaException& e) {
-        Logger::error(std::format("{}\n_", e.what()));
-        goto CLEANUP;
-    }
+        //host variables init
+        //c_points, c_clusters and c_membership already initialized
+        auto c_membershipChanges = std::make_unique<int>(0);
 
-    //device variables copy
-    try {
-        CUDA_CHECK(cudaMemset(d_membershipChanges, 0, sizeof(int)));
-        CUDA_CHECK(cudaMemcpy(d_points, c_points_, n_ * N_ * sizeof(double), cudaMemcpyHostToDevice));
-        CUDA_CHECK(cudaMemcpy(d_clusters, c_clusters_, n_ * k_ * sizeof(double), cudaMemcpyHostToDevice));
-        CUDA_CHECK(cudaMemcpy(d_membership, c_membership_, N_ * sizeof(int), cudaMemcpyHostToDevice));
-    }
-    catch (CudaException& e) {
-        Logger::error(std::format("{}\n_", e.what()));
-        goto CLEANUP;
-    }
-    //grid and block sizes
+        //device variables init
+        auto d_membershipChanges = CudaResource<int>(1);
+        auto d_points = CudaResource<double>(N_ * n_); //AoS
+        auto d_clusters = CudaResource<double>(k_ * n_); //AoS
+        auto d_membership = CudaResource<int>(N_);
+        auto d_clusterSums = CudaResource<double>(k_ * n_); //AoS
+        auto d_clusterCount = CudaResource<int>(k_);
 
-    //N threads for point update, so
-    auto pointsUpdateBlockSize = dim3(256);
-    auto pointsUpdateGridSize = dim3((N_ + pointsUpdateBlockSize.x - 1) / pointsUpdateBlockSize.x);
 
-    //k threads for cluster update
-    auto clustersUpdateBlockSize = dim3(32);
-    auto clustersUpdateGridSize = dim3((k_ + clustersUpdateBlockSize.x - 1) / clustersUpdateBlockSize.x);
+        //device variables copy
+        CUDA_CHECK(cudaMemset(d_membershipChanges.get(), 0, sizeof(int)));
+        CUDA_CHECK(cudaMemcpy(d_points.get(), c_points_, n_ * N_ * sizeof(double), cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(d_clusters.get(), c_clusters_, n_ * k_ * sizeof(double), cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(d_membership.get(), c_membership_, N_ * sizeof(int), cudaMemcpyHostToDevice));
 
-    //main kernel computations
-    try {
+        //grid and block sizes
+
+        //N threads for point update, so
+        auto pointsUpdateBlockSize = dim3(256);
+        auto pointsUpdateGridSize = dim3((N_ + pointsUpdateBlockSize.x - 1) / pointsUpdateBlockSize.x);
+
+        //k threads for cluster update
+        auto clustersUpdateBlockSize = dim3(32);
+        auto clustersUpdateGridSize = dim3((k_ + clustersUpdateBlockSize.x - 1) / clustersUpdateBlockSize.x);
+
+        //main kernel computations
         // initial reduction of clusterSums and clusterCount
-        updatePoints<<<pointsUpdateGridSize, pointsUpdateBlockSize>>>(
-                N_, k_, n_, d_membershipChanges, d_points, d_clusters, d_membership, d_clusterSums, d_clusterCount);
-        computeClusterSumsAndCount(d_points, d_membership, d_clusterSums, d_clusterCount);
+        updatePoints<<<pointsUpdateGridSize, pointsUpdateBlockSize>>>(N_, k_, n_, d_membershipChanges.get(),
+                                                                      d_points.get(), d_clusters.get(),
+                                                                      d_membership.get(), d_clusterSums.get(),
+                                                                      d_clusterCount.get());
+        computeClusterSumsAndCount(d_points.get(), d_membership.get(), d_clusterSums.get(), d_clusterCount.get());
 
         //main loop
         auto counter = 0;
         while (true) {
             updatePoints<<<pointsUpdateGridSize, pointsUpdateBlockSize>>>(
-                N_, k_, n_, d_membershipChanges, d_points, d_clusters, d_membership, d_clusterSums, d_clusterCount);
+                N_, k_, n_, d_membershipChanges.get(), d_points.get(), d_clusters.get(), d_membership.get(),
+                d_clusterSums.get(), d_clusterCount.get());
             KERNEL_CHECK();
-            CUDA_CHECK(cudaMemcpy(c_membershipChanges, d_membershipChanges, sizeof(int), cudaMemcpyDeviceToHost));
+            CUDA_CHECK(
+                cudaMemcpy(c_membershipChanges.get(), d_membershipChanges.get(), sizeof(int), cudaMemcpyDeviceToHost));
             updateClusters<<<clustersUpdateGridSize, clustersUpdateBlockSize>>>(
-                N_, k_, n_, d_clusters, d_clusterSums, d_clusterCount);
+                N_, k_, n_, d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
             KERNEL_CHECK();
             counter++;
             if (counter >= maxIterations_ || *c_membershipChanges < membershipChangesThreshold_) {
@@ -87,29 +74,16 @@ void LiveAverageImpl::run() const {
             }
             CUDA_CHECK(cudaDeviceSynchronize());
         }
+
+
+        //results
+        CUDA_CHECK(cudaMemcpy(c_clusters_, d_clusters.get(), n_ * k_ * sizeof(double), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(c_membership_, d_membership.get(), N_ * sizeof(int), cudaMemcpyDeviceToHost));
     }
     catch (CudaException& e) {
-        Logger::error(std::format("{}\n_", e.what()));
-        goto CLEANUP;
+        Logger::error(e.what());
+        throw;
     }
-
-    //results
-    try {
-        CUDA_CHECK(cudaMemcpy(c_clusters_, d_clusters, n_ * k_ * sizeof(double), cudaMemcpyDeviceToHost));
-        CUDA_CHECK(cudaMemcpy(c_membership_, d_membership, N_ * sizeof(int), cudaMemcpyDeviceToHost));
-    }
-    catch (CudaException& e) {
-        Logger::error(std::format("{}\n_", e.what()));
-    }
-
-CLEANUP:
-    delete c_membershipChanges;
-    cudaFree(d_membershipChanges);
-    cudaFree(d_points);
-    cudaFree(d_clusters);
-    cudaFree(d_membership);
-    cudaFree(d_clusterSums);
-    cudaFree(d_clusterCount);
 }
 
 struct aos_to_soa_converter {

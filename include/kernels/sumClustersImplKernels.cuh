@@ -2,10 +2,8 @@
 // Created by patryk on 11/15/25.
 //
 
-#ifndef SUMCLUSTERSIMPL_CUH
-#define SUMCLUSTERSIMPL_CUH
-
-#include <cuda_runtime.h>
+#ifndef SUMCLUSTERSIMPLKERNELS_CUH
+#define SUMCLUSTERSIMPLKERNELS_CUH
 
 __global__ void updatePoints(
     int N,
@@ -60,12 +58,12 @@ __global__ void countPointsInitial(
     double* d_blockResults
     );
 
-__device__ void updateCluster(
+__global__ void updateClusterCentroid(
     int clusterId,
     int n,
     double* d_cluster,
     const double* clusterSums,
-    double clusterCount
+    const double* clusterCount
     );
 
-#endif //SUMCLUSTERSIMPL_CUH
+#endif //SUMCLUSTERSIMPLKERNELS_CUH

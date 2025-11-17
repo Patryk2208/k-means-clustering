@@ -2,12 +2,10 @@
 // Created by patryk on 11/15/25.
 //
 
-#ifndef TYPES_H
-#define TYPES_H
+#ifndef TYPES_HPP
+#define TYPES_HPP
 
-#endif //TYPES_H
-
-typedef struct AlgData {
+struct AlgData {
     int N_; // points count
     int n_; //dimensions of a point
     int k_; //cluster count
@@ -37,4 +35,6 @@ typedef struct AlgData {
         delete[] points_;
         points_ = nullptr;
     }
-} AlgData;
+};
+
+#endif //TYPES_HPP

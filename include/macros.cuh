@@ -6,8 +6,7 @@
 #define MACROS_CUH
 
 #pragma once
-#include <cuda_runtime.h>
-#include <iostream>
+#include <memory>
 #include <string>
 
 
@@ -47,5 +46,35 @@ private:
     } while(0)
 
 #define KERNEL_CHECK() CUDA_CHECK_LAST_ERROR()
+
+
+//RAII
+template<typename T>
+class CudaResource {
+    std::unique_ptr<T> resource_;
+public:
+    explicit CudaResource(size_t size) {
+        void* raw_ptr = resource_.get();
+        CUDA_CHECK(cudaMalloc(&raw_ptr, size * sizeof(T)));
+    }
+
+    ~CudaResource() {
+        void* raw_ptr = resource_.get();
+        cudaFree(raw_ptr);
+    }
+
+    CudaResource(CudaResource&&) = default;
+    CudaResource& operator=(CudaResource&&) = default;
+
+    // No copy
+    CudaResource(const CudaResource&) = delete;
+    CudaResource& operator=(const CudaResource&) = delete;
+
+    // Accessors
+    T* get() const { return resource_.get(); }
+    T* operator->() const { return resource_.get(); }
+    T& operator*() const { return *resource_.get(); }
+    explicit operator bool() const { return resource_.get() != nullptr; }
+};
 
 #endif //MACROS_CUH

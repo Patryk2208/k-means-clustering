@@ -5,11 +5,11 @@
 #include <string>
 #include <format>
 
-#include "CLI/ExtraValidators.hpp"
+#include "app/logger.hpp"
+#include "CLI/CLI.hpp"
 
 DataParser::DataParser() :
-app_("Parallel k-means algorithm on cuda", "KMeans"),
-appConfig_() {
+app_("Parallel k-means algorithm on cuda", "KMeans") {
     app_.allow_extras(false);
     app_.set_help_all_flag("--help,--help-all", "Show all help");
 
@@ -96,7 +96,7 @@ void DataParser::readTextData() {
     struct FileGuard {
         FILE* f;
         FileGuard(FILE* file) : f(file) {}
-        ~FileGuard() { if (f) if (fclose(f) != 0) throw std::runtime_error("Failed to close file"); }
+        ~FileGuard() { if (f) fclose(f); }
     } guard(file);
 
     int N, n, k;
@@ -136,7 +136,7 @@ void DataParser::readBinaryData() {
     struct FileGuard {
         FILE* f;
         FileGuard(FILE* file) : f(file) {}
-        ~FileGuard() { if (f) if (fclose(f) != 0) throw std::runtime_error("Failed to close file"); }
+        ~FileGuard() { if (f) fclose(f); }
     } guard(file);
 
     int header[3];
@@ -182,7 +182,7 @@ void DataParser::writeResults(const int* membership, const double* clusters) {
     struct FileGuard {
         FILE* f;
         FileGuard(FILE* file) : f(file) {}
-        ~FileGuard() { if (f) if (fclose(f) != 0) throw std::runtime_error("Failed to close file"); }
+        ~FileGuard() { if (f) fclose(f); }
     } guard(file);
 
     Logger::debug(std::format("Writing {} centroids with {} dimensions", appConfig_.data_.k_, appConfig_.data_.n_));

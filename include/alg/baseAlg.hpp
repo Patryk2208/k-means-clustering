@@ -4,7 +4,7 @@
 
 #ifndef BASEALG_HPP
 #define BASEALG_HPP
-#include "types.h"
+#include "types.hpp"
 
 class BaseAlg {
 protected:
@@ -18,10 +18,10 @@ protected:
     int* c_membership_;
 public:
     BaseAlg(const AlgData &data, double *result_clusters, int *result_membership, int maxIterations,
-            int threshold) : N_(data.N_), n_(data.n_), k_(data.k_), membershipChangesThreshold_(threshold),
-                             maxIterations_(maxIterations), c_points_(data.points_), c_clusters_(result_clusters),
-                             c_membership_(result_membership) {}
-    virtual ~BaseAlg() = 0;
+    int threshold) : membershipChangesThreshold_(threshold), maxIterations_(maxIterations), N_(data.N_), n_(data.n_),
+                     k_(data.k_), c_points_(data.points_), c_clusters_(result_clusters),
+                     c_membership_(result_membership) {}
+    virtual ~BaseAlg() = default;
     virtual void run() const = 0;
 };
 

@@ -4,13 +4,11 @@
 
 #ifndef DATAPARSER_HPP
 #define DATAPARSER_HPP
-#include "logger.hpp"
 #include "programConfig.hpp"
 #include "CLI/App.hpp"
 
 
 class DataParser {
-private:
     CLI::App app_;
     ProgramConfig appConfig_;
 public:

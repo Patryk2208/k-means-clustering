@@ -18,23 +18,27 @@ FetchContent_Declare(
         GIT_TAG        v2.6.1
         GIT_SHALLOW    TRUE
 )
-
-if(NOT cli11_POPULATED)
-    FetchContent_MakeAvailable(cli11)
-    #add_subdirectory(${cli11_SOURCE_DIR} ${cli11_BINARY_DIR} EXCLUDE_FROM_ALL)
-endif()
+FetchContent_MakeAvailable(cli11)
 
 add_executable(k_means_clustering
         src/app/main.cpp
-        src/alg/liveAverageImpl.cpp
-        src/alg/sumClustersImpl.cpp
-        src/kernels/liveAverageImpl.cu
-        src/kernels/sumClustersImpl.cu
+        src/app/dataParser.cpp
+        src/app/logger.cpp
+
+        src/alg/cpuImpl.cpp
+        src/alg/liveAverageImpl.cu
+        src/alg/sumClustersImpl.cu
+
+        src/kernels/liveAverageImplKernels.cu
+        src/kernels/sumClustersImplKernels.cu
 )
 
 target_include_directories(k_means_clustering PUBLIC include)
 
-target_link_libraries(${PROJECT_NAME} PRIVATE CUDA::cudart)
+target_link_libraries(k_means_clustering PRIVATE
+        CLI11::CLI11
+        CUDA::cudart
+)
 
 if(EXISTS "${CUDA_INCLUDE_DIR}/cccl")
     message(STATUS "Found CCCL at: ${CUDA_INCLUDE_DIR}")
@@ -45,5 +49,3 @@ endif()
 
 
 set_target_properties(k_means_clustering PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
-
-target_link_libraries(k_means_clustering PRIVATE CLI11::CLI11)

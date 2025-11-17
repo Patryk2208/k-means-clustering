@@ -80,9 +80,9 @@ __global__ void sumPointsInitial(
     int k,
     int n,
     const int clusterId,
+    const int* d_membership,
     double* d_pointsCopy,
-    double* d_blockResults,
-    const int* d_membership
+    double* d_blockResults
     ) {
     const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
     const auto dimId = blockIdx.y * blockDim.y + threadIdx.y;
@@ -115,8 +115,8 @@ __global__ void reducePoints(
     int N,
     int k,
     int n,
-    int* d_input,
-    int* d_blockResults
+    double* d_input,
+    double* d_blockResults
     ) {
     const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
     const auto dimId = blockIdx.y * blockDim.y + threadIdx.y;
@@ -175,14 +175,14 @@ __global__ void countPointsInitial(
     }
 }
 
-__device__ void updateCluster(
+__global__ void updateClusterCentroid(
     int clusterId,
     int n,
     double* d_cluster,
     const double* clusterSums,
-    const int clusterCount
+    const double* clusterCount
     ) {
-    for (auto i = 0; i < n; i++) {
-        d_cluster[clusterId * n + i] = clusterSums[clusterId] / clusterCount;
-    }
+    auto dimId = blockIdx.x * blockDim.x + threadIdx.x;
+    if (dimId >= n) return;
+    d_cluster[clusterId * n + dimId] = clusterSums[dimId] / *clusterCount;
 }

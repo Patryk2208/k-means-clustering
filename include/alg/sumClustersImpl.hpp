@@ -22,7 +22,7 @@ private:
 
     void updateClusters(const double* d_points, double* d_clusters, const int* d_membership) const;
     void recursiveReduceClusterSum(int clusterId, int currentLength, double* result, double* d_input) const;
-    double recursiveReduceClusterCount(int clusterId, int currentLength, double* d_input) const;
+    void recursiveReduceClusterCount(int clusterId, int currentLength, double* clusterCount, double* d_input) const;
 };
 
 #endif //SUMCLUSTERSIMPL_HPP

@@ -8,6 +8,7 @@
 #include "alg/liveAverageImpl.hpp"
 #include "alg/sumClustersImpl.hpp"
 #include "app/dataParser.hpp"
+#include "app/logger.hpp"
 #include "app/programConfig.hpp"
 
 int main(int argc, char** argv) {

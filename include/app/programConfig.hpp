@@ -5,11 +5,12 @@
 #ifndef APPCONFIG_HPP
 #define APPCONFIG_HPP
 #include <string>
+#include "types.hpp"
 
-typedef struct ProgramConfig {
+struct ProgramConfig {
     std::string inputFile_;
     std::string outputFile_;
-    AlgData data_ = AlgData();
+    AlgData data_;
     int maxIterations_ = 0;
     int threshold_ = 0;
     std::string fileFormat_;
@@ -18,6 +19,6 @@ typedef struct ProgramConfig {
     bool display_ = false;
 
     ProgramConfig() = default;
-} ProgramConfig;
+};
 
 #endif //APPCONFIG_HPP
