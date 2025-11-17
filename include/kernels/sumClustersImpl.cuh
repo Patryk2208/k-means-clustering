@@ -28,16 +28,44 @@ __global__ void countMembershipChanges(
     int N,
     int k,
     int n,
-    int* d_membershipChangesMarked
+    int* d_membershipChangesMarked,
+    int* d_blockResults
     );
 
-__global__ void pointsSum(
+__global__ void sumPointsInitial(
     int N,
     int k,
     int n,
-    double* d_points_copy,
-    const double* d_clusters,
-    const int* d_membership
+    int clusterId,
+    const int* d_membership,
+    double* d_pointsCopy,
+    double* d_blockResults
+    );
+
+__global__ void reducePoints(
+    int N,
+    int k,
+    int n,
+    double* d_input,
+    double* d_blockResults
+    );
+
+__global__ void countPointsInitial(
+    int N,
+    int k,
+    int n,
+    int clusterId,
+    const int* d_membership,
+    double* d_pointsCopy,
+    double* d_blockResults
+    );
+
+__device__ void updateCluster(
+    int clusterId,
+    int n,
+    double* d_cluster,
+    const double* clusterSums,
+    double clusterCount
     );
 
 #endif //SUMCLUSTERSIMPL_CUH

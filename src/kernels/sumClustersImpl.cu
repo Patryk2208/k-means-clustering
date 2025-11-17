@@ -54,14 +54,19 @@ __global__ void countMembershipChanges(
     int N,
     int k,
     int n,
-    int* d_membershipChangesMarked
+    int* d_membershipChangesMarked,
+    int* d_blockResults
     ) {
     const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
     if (pointId >= N) return;
 
     int gap = 1;
     while (true) {
-        if (pointId % (gap * 2) != 0 || gap >= blockDim.x) {
+        if (pointId % (gap * 2) != 0) {
+            return;
+        }
+        if (gap >= blockDim.x && threadIdx.x == 0) {
+            d_blockResults[blockIdx.x] = d_membershipChangesMarked[pointId];
             return;
         }
         d_membershipChangesMarked[pointId] += d_membershipChangesMarked[pointId + gap];
@@ -70,33 +75,114 @@ __global__ void countMembershipChanges(
     }
 }
 
-__global__ void pointsSum(
+__global__ void sumPointsInitial(
     int N,
     int k,
     int n,
-    double* d_points_copy,
+    const int clusterId,
+    double* d_pointsCopy,
+    double* d_blockResults,
     const int* d_membership
     ) {
     const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
-    const auto clusterId = blockIdx.y * blockDim.y + threadIdx.y;
-    const auto dimId = blockIdx.z * blockDim.z + threadIdx.z;
-    if (pointId >= N || clusterId >= k || dimId >= n) return;
+    const auto dimId = blockIdx.y * blockDim.y + threadIdx.y;
+    if (pointId >= N || dimId >= n) return;
 
     __syncthreads();
     int gap = 1;
     while (true) {
-        if (pointId % (gap * 2) != 0 || gap >= blockDim.x) {
+        if (pointId % (gap * 2) != 0) {
+            return;
+        }
+        if (gap >= blockDim.x && threadIdx.x == 0) {
+            d_blockResults[blockIdx.x] = d_pointsCopy[dimId * N + pointId];
             return;
         }
         auto sum = 0.0;
         if (d_membership[pointId] == clusterId) {
-            sum += d_points_copy[dimId * N + pointId];
+            sum += d_pointsCopy[dimId * N + pointId];
         }
         if (d_membership[pointId + gap] == clusterId) {
-            sum += d_points_copy[dimId * N + pointId + gap];
+            sum += d_pointsCopy[dimId * N + pointId + gap];
         }
-        d_points_copy[dimId * N + pointId] = sum;
+        d_pointsCopy[dimId * N + pointId] = sum;
         gap <<= 1;
         __syncthreads();
+    }
+}
+
+__global__ void reducePoints(
+    int N,
+    int k,
+    int n,
+    int* d_input,
+    int* d_blockResults
+    ) {
+    const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
+    const auto dimId = blockIdx.y * blockDim.y + threadIdx.y;
+    if (pointId >= N || dimId >= n) return;
+
+    __syncthreads();
+    int gap = 1;
+    while (true) {
+        if (pointId % (gap * 2) != 0) {
+            return;
+        }
+        if (gap >= blockDim.x && threadIdx.x == 0) {
+            d_blockResults[blockIdx.x] = d_input[dimId * N + pointId];
+            return;
+        }
+        d_input[dimId * N + pointId] += d_input[dimId * N + pointId + gap];
+        gap <<= 1;
+        __syncthreads();
+    }
+}
+
+
+__global__ void countPointsInitial(
+    int N,
+    int k,
+    int n,
+    int clusterId,
+    const int* d_membership,
+    double* d_pointsCopy,
+    double* d_blockResults
+    ) {
+    const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
+    const auto dimId = blockIdx.y * blockDim.y + threadIdx.y;
+    if (pointId >= N || dimId >= n) return;
+
+    __syncthreads();
+    int gap = 1;
+    while (true) {
+        if (pointId % (gap * 2) != 0) {
+            return;
+        }
+        if (gap >= blockDim.x && threadIdx.x == 0) {
+            d_blockResults[blockIdx.x] = d_pointsCopy[dimId * N + pointId];
+            return;
+        }
+        double sum = 0;
+        if (d_membership[pointId] == clusterId) {
+            sum += 1;
+        }
+        if (d_membership[pointId + gap] == clusterId) {
+            sum += 1;
+        }
+        d_pointsCopy[dimId * N + pointId] = sum;
+        gap <<= 1;
+        __syncthreads();
+    }
+}
+
+__device__ void updateCluster(
+    int clusterId,
+    int n,
+    double* d_cluster,
+    const double* clusterSums,
+    const int clusterCount
+    ) {
+    for (auto i = 0; i < n; i++) {
+        d_cluster[clusterId * n + i] = clusterSums[clusterId] / clusterCount;
     }
 }

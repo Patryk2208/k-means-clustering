@@ -16,8 +16,13 @@ public:
     void run() const override;
 private:
     void convertPointsToSoA(const double* d_points, double* d_pointsSoA) const;
-    int getMembershipChanges(const int* d_oldMembership, const int* d_membership) const;
+
+    int getMembershipChanges(int* d_oldMembership, const int* d_membership) const;
+    int recursiveReduceMembershipChanges(int currentLength, int* d_input) const;
+
     void updateClusters(const double* d_points, double* d_clusters, const int* d_membership) const;
+    void recursiveReduceClusterSum(int clusterId, int currentLength, double* result, double* d_input) const;
+    double recursiveReduceClusterCount(int clusterId, int currentLength, double* d_input) const;
 };
 
 #endif //SUMCLUSTERSIMPL_HPP
