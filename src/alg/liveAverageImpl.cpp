@@ -9,11 +9,11 @@
 
 #include "macros.cuh"
 #include "cuda_runtime.h"
-#include <cccl/thrust/device_vector.h>
-#include <cccl/thrust/host_vector.h>
-#include <cccl/thrust/execution_policy.h>
-#include <cccl/thrust/sort.h>
-#include <cccl/thrust/iterator/constant_iterator.h>
+#include <thrust/device_vector.h>
+#include <thrust/host_vector.h>
+#include <thrust/execution_policy.h>
+#include <thrust/sort.h>
+#include <thrust/iterator/constant_iterator.h>
 
 #include "app/logger.hpp"
 
@@ -56,9 +56,11 @@ void LiveAverageImpl::run() const {
     }
     //grid and block sizes
 
-    //N_ threads for point update, so
+    //N threads for point update, so
     auto pointsUpdateBlockSize = dim3(256);
     auto pointsUpdateGridSize = dim3((N_ + pointsUpdateBlockSize.x - 1) / pointsUpdateBlockSize.x);
+
+    //k threads for cluster update
     auto clustersUpdateBlockSize = dim3(32);
     auto clustersUpdateGridSize = dim3((k_ + clustersUpdateBlockSize.x - 1) / clustersUpdateBlockSize.x);
 
@@ -78,12 +80,12 @@ void LiveAverageImpl::run() const {
             CUDA_CHECK(cudaMemcpy(c_membershipChanges, d_membershipChanges, sizeof(int), cudaMemcpyDeviceToHost));
             updateClusters<<<clustersUpdateGridSize, clustersUpdateBlockSize>>>(
                 N_, k_, n_, d_clusters, d_clusterSums, d_clusterCount);
+            KERNEL_CHECK();
             counter++;
             if (counter >= maxIterations_ || *c_membershipChanges < membershipChangesThreshold_) {
-                KERNEL_CHECK();
                 break;
             }
-            KERNEL_CHECK();
+            CUDA_CHECK(cudaDeviceSynchronize());
         }
     }
     catch (CudaException& e) {
@@ -134,14 +136,12 @@ void LiveAverageImpl::computeClusterSumsAndCount(const double* d_points, const i
     auto thrust_clusterSums = thrust::device_ptr<double>(d_clusterSums);
 
     //convert to SoA
-    for (int dim = 0; dim < n_; ++dim) {
-        thrust::for_each(
-            thrust::device,
-            thrust::make_counting_iterator(0),
-            thrust::make_counting_iterator(N_),
-            aos_to_soa_converter(N_, n_, d_points, thrust_pointsSoA)
-        );
-    }
+    thrust::for_each(
+        thrust::device,
+        thrust::make_counting_iterator(0),
+        thrust::make_counting_iterator(N_),
+        aos_to_soa_converter(N_, n_, d_points, thrust_pointsSoA)
+    );
 
     //sort membership and points
     thrust::device_vector<int> sorted_membership;

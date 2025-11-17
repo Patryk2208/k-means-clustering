@@ -16,8 +16,8 @@ __global__ void updatePoints(
     const double *d_clusters,
     int *d_membership,
     double *d_clusterSums,
-    int *d_clusterCount) {
-
+    int *d_clusterCount
+    ) {
     const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
     if (pointId >= N) return;
 
@@ -64,10 +64,11 @@ __global__ void updateClusters(
     const int n,
     double *d_clusters,
     const double *d_clusterSums,
-    const int *d_clusterCount) {
-
+    const int *d_clusterCount
+    ) {
     //todo divide into n * k threads so thread per dim of a kernel not per kernel, extremely minimal optimization though
     const auto clusterId = blockIdx.x * blockDim.x + threadIdx.x;
+    if (clusterId >= k) return;
 
     //thanks to the live average calculation all we need to do is just assign new centroid positions
     const auto clusterCount = d_clusterCount[clusterId];

@@ -5,7 +5,6 @@
 #ifndef APPCONFIG_HPP
 #define APPCONFIG_HPP
 #include <string>
-#include "types.h"
 
 typedef struct ProgramConfig {
     std::string inputFile_;

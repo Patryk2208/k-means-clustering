@@ -13,6 +13,7 @@ class CpuImpl final : public BaseAlg {
     }
     ~CpuImpl() override = default;
     void run() const override;
+private:
     void precomputeClusterAverages(const double *c_points, const int *c_membership,
                                    double *c_clusterSums, int *c_clusterCount) const;
     void updatePoints(int *c_membershipChanges, const double *c_points, const double *c_clusters, int *c_membership,
