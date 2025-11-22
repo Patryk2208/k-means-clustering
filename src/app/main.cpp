@@ -13,6 +13,7 @@
 
 int main(int argc, char** argv) {
     try {
+        Logger::warn("Application started");
         auto dataParser = DataParser();
         BaseAlg* alg = nullptr;
         auto& config = dataParser.parse(argc, argv);
@@ -35,8 +36,8 @@ int main(int argc, char** argv) {
         alg->run();
         dataParser.writeResults(result_membership, result_clusters);
         delete alg;
-        delete result_clusters;
-        delete result_membership;
+        delete[] result_clusters;
+        delete[] result_membership;
         return EXIT_SUCCESS;
     }
     catch (const std::exception& e) {

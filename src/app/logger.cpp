@@ -16,9 +16,26 @@ void Logger::info(const std::string& msg) {
 }
 
 void Logger::warn(const std::string& msg) {
-    std::cerr << "[WARN] " << msg << "\n";
+    std::cout << "[WARN] " << msg << "\n";
 }
 
 void Logger::error(const std::string& msg) {
-    std::cerr << "[ERROR] " << msg << "\n";
+    std::cout << "[ERROR] " << msg << "\n";
 }
+
+void Logger::debug(const char* msg) {
+    if (verbosity >= 1) printf("[DEBUG] %s\n", msg);
+}
+
+void Logger::info(const char* msg) {
+    printf("[INFO] %s\n", msg);
+}
+
+void Logger::warn(const char* msg) {
+    printf("[WARN] %s\n", msg);
+}
+
+void Logger::error(const char* msg) {
+    printf("[ERROR] %s\n", msg);
+}
+

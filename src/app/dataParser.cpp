@@ -11,7 +11,7 @@
 DataParser::DataParser() :
 app_("Parallel k-means algorithm on cuda", "KMeans") {
     app_.allow_extras(false);
-    app_.set_help_all_flag("--help,--help-all", "Show all help");
+    app_.set_help_all_flag("--help-all", "Show all help");
 
     app_.add_option("data_format", appConfig_.fileFormat_,
         "text or binary file format for input data")
@@ -83,7 +83,7 @@ void DataParser::getDataFromFile() {
         throw std::runtime_error("Invalid data loaded from file");
     }
 
-    Logger::debug(std::format("Successfully loaded {} points with {} dimensions, {} clusters\n", appConfig_.data_.N_,
+    Logger::info(std::format("Successfully loaded {} points with {} dimensions, {} clusters\n", appConfig_.data_.N_,
                               appConfig_.data_.n_, appConfig_.data_.k_));
 }
 
@@ -118,13 +118,13 @@ void DataParser::readTextData() {
 
     for (int i = 0; i < N; ++i) {
         for (int dim = 0; dim < n; ++dim) {
-            if (fscanf(file, "%lf", &appConfig_.data_.points_[i * N + dim]) != 1) {
+            if (fscanf(file, "%lf", &appConfig_.data_.points_[i * n + dim]) != 1) {
                 throw std::runtime_error(std::format("Failed to read coordinate [{}, {}]", i, dim));
             }
         }
     }
 
-    Logger::debug("Data loading successful");
+    Logger::info("Data loading successful");
 }
 
 void DataParser::readBinaryData() {
@@ -161,17 +161,16 @@ void DataParser::readBinaryData() {
     }
 
     size_t total_doubles = N * n;
-    std::unique_ptr<double[]> buffer(appConfig_.data_.points_);
 
-    if (fread(buffer.get(), sizeof(double), total_doubles, file) != total_doubles) {
+    if (fread(appConfig_.data_.points_, sizeof(double), total_doubles, file) != total_doubles) {
         throw std::runtime_error("Failed to read binary points data");
     }
 
-    Logger::debug("Data loading successful");
+    Logger::info("Data loading successful");
 }
 
 void DataParser::writeResults(const int* membership, const double* clusters) {
-    Logger::debug("Writing results to: " + appConfig_.outputFile_);
+    Logger::info("Writing results to: " + appConfig_.outputFile_);
     
     FILE* file = fopen(appConfig_.outputFile_.c_str(), "w");
     if (!file) {
@@ -185,11 +184,11 @@ void DataParser::writeResults(const int* membership, const double* clusters) {
         ~FileGuard() { if (f) fclose(f); }
     } guard(file);
 
-    Logger::debug(std::format("Writing {} centroids with {} dimensions", appConfig_.data_.k_, appConfig_.data_.n_));
+    Logger::info(std::format("Writing {} centroids with {} dimensions", appConfig_.data_.k_, appConfig_.data_.n_));
     
     for (int clusterId = 0; clusterId < appConfig_.data_.k_; ++clusterId) {
         for (int dim = 0; dim < appConfig_.data_.n_; ++dim) {
-            if (fprintf(file, "%.17f", clusters[clusterId * appConfig_.data_.k_ + dim]) < 0) {
+            if (fprintf(file, "%.17f", clusters[clusterId * appConfig_.data_.n_ + dim]) < 0) {
                 throw std::runtime_error("Failed to write centroid data");
             }
 
@@ -205,7 +204,7 @@ void DataParser::writeResults(const int* membership, const double* clusters) {
         }
     }
 
-    Logger::debug(std::format("Writing {} cluster assignments", appConfig_.data_.N_));
+    Logger::info(std::format("Writing {} cluster assignments", appConfig_.data_.N_));
     
     for (int pointId = 0; pointId < appConfig_.data_.N_; ++pointId) {
         if (fprintf(file, "%d\n", membership[pointId]) < 0) {
@@ -213,8 +212,8 @@ void DataParser::writeResults(const int* membership, const double* clusters) {
         }
     }
     
-    Logger::debug(std::format("Successfully wrote results to: {}", appConfig_.outputFile_));
+    Logger::info(std::format("Successfully wrote results to: {}", appConfig_.outputFile_));
     
-    Logger::debug(std::format("Results format: {} centroids + {} assignments = {} total lines",
+    Logger::info(std::format("Results format: {} centroids + {} assignments = {} total lines",
                      appConfig_.data_.k_, appConfig_.data_.N_, appConfig_.data_.k_ + appConfig_.data_.N_));
 }

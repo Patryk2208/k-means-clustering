@@ -17,6 +17,14 @@ public:
     static void warn(const std::string& msg);
 
     static void error(const std::string& msg);
+
+    static void debug(const char* msg);
+
+    static void info(const char* msg);
+
+    static void warn(const char* msg);
+
+    static void error(const char* msg);
 };
 
 #endif //LOGGER_HPP
