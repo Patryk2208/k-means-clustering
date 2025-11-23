@@ -19,9 +19,10 @@ private:
                                    double *c_clusterSums, int *c_clusterCount) const;
     void updatePoints(int *c_membershipChanges, const double *c_points, const double *c_clusters, int *c_membership,
                       double *c_clusterSums, int *c_clusterCount) const;
-    void updateClusters(const int *c_membershipChanges, double *c_clusters, const int *c_membership,
-                        const double *c_clusterSums, const int *c_clusterCount) const;
+    void updateClusters(const double *c_points, double *c_clusters,
+                        double *c_clusterSums, const int *c_clusterCount) const;
     void print() const;
+    void printClusterMetadata(const double* c_clusterSums, const int* c_clusterCount) const;
 };
 
 #endif //CPUIMPL_HPP

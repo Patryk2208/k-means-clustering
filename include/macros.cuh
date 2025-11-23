@@ -51,16 +51,14 @@ private:
 //RAII
 template<typename T>
 class CudaResource {
-    std::unique_ptr<T> resource_;
+    T* resource_;
 public:
     explicit CudaResource(size_t size) {
-        void* raw_ptr = resource_.get();
-        CUDA_CHECK(cudaMalloc(&raw_ptr, size * sizeof(T)));
+        CUDA_CHECK(cudaMalloc(&resource_, size * sizeof(T)));
     }
 
     ~CudaResource() {
-        void* raw_ptr = resource_.get();
-        cudaFree(raw_ptr);
+        cudaFree(resource_);
     }
 
     CudaResource(CudaResource&&) = default;
@@ -71,10 +69,10 @@ public:
     CudaResource& operator=(const CudaResource&) = delete;
 
     // Accessors
-    T* get() const { return resource_.get(); }
-    T* operator->() const { return resource_.get(); }
-    T& operator*() const { return *resource_.get(); }
-    explicit operator bool() const { return resource_.get() != nullptr; }
+    T* get() const { return resource_; }
+    T* operator->() const { return resource_; }
+    T& operator*() const { return *resource_; }
+    explicit operator bool() const { return resource_ != nullptr; }
 };
 
 #endif //MACROS_CUH

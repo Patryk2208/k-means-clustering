@@ -3,15 +3,16 @@ set(CMAKE_CUDA_ARCHITECTURES native)
 set(CMAKE_CUDA_COMPILER nvcc)
 project(k_means_clustering LANGUAGES CXX CUDA)
 
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address -fno-omit-frame-pointer")
-    set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} -fsanitize=address -fno-omit-frame-pointer")
+####set(CMAKE_VERBOSE_MAKEFILE ON CACHE BOOL "Always build verbosely") ###testing
 
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=undefined")
-    set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} -fsanitize=undefined")
+####set(CUDAToolkit_FIND_REQUIRED_CUDA TRUE)
+####set(CUDAToolkit_ROOT "/usr/local/cuda-13.0")
 
-    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=address -fsanitize=undefined")
-endif()
+####if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+####    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address -fno-omit-frame-pointer")
+####    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=undefined")
+####    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=address -fsanitize=undefined")
+####endif()
 
 include(CTest)
 enable_testing()
@@ -20,9 +21,10 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_STANDARD 20)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
-find_package(CUDAToolkit REQUIRED)
+####find_package(CUDAToolkit REQUIRED)
 
-get_filename_component(CUDA_INCLUDE_DIR "${CUDAToolkit_INCLUDE_DIRS}" ABSOLUTE)
+#get_filename_component(CUDA_INCLUDE_DIR "${CUDAToolkit_INCLUDE_DIRS}" ABSOLUTE)
+####set(CUDA_cuda_driver_LIBRARY "/usr/lib64/libcuda.so" CACHE FILEPATH "Override stub library" FORCE)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -50,18 +52,18 @@ target_include_directories(KMeans PUBLIC include)
 
 target_link_libraries(KMeans PRIVATE
         CLI11::CLI11
-        CUDA::cudart
+        ####CUDA::cudart
 )
 
-if(EXISTS "${CUDA_INCLUDE_DIR}/cccl")
-    message(STATUS "Found CCCL at: ${CUDA_INCLUDE_DIR}")
-    target_include_directories(KMeans SYSTEM PUBLIC "${CUDA_INCLUDE_DIR}/cccl" ${CUDA_INCLUDE_DIR})
-else()
-    target_include_directories(KMeans SYSTEM PUBLIC ${CUDA_INCLUDE_DIR})
-endif()
+#if(EXISTS "${CUDA_INCLUDE_DIR}/cccl")
+#    message(STATUS "Found CCCL at: ${CUDA_INCLUDE_DIR}")
+#    target_include_directories(KMeans SYSTEM PUBLIC "${CUDA_INCLUDE_DIR}/cccl" ${CUDA_INCLUDE_DIR})
+#else()
+#    target_include_directories(KMeans SYSTEM PUBLIC ${CUDA_INCLUDE_DIR})
+#endif()
 
 
-set_target_properties(KMeans PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
+set_target_properties(KMeans PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_STANDARD 20)
 
 ### =============================
 ### Testing Section
@@ -74,5 +76,10 @@ add_test(NAME Small_printable_test_1
 
 add_test(NAME Correctness_test_cpu
         COMMAND KMeans bin cpu ../tests/KMeans_files/points_5mln_4d_5c.dat ../tests/correctness_test_cpu_results.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+add_test(NAME Small_printable_gpu_test
+        COMMAND KMeans txt gpu1 ../tests/smallTest1.txt ../tests/smallTest1_results_gpu_la.txt -v
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )

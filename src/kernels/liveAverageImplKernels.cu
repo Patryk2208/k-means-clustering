@@ -6,6 +6,36 @@
 #include <cuda/std/atomic>
 #include <cuda/std/cfloat>
 
+__global__ void calculateInitialMemberships(
+    int N,
+    int k,
+    int n,
+    const double *d_points,
+    int *d_membership,
+    const double *d_clusters
+    ) {
+    const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
+    if (pointId >= N) return;
+
+    //updating distance from all cluster centroids
+    auto min_dist = DBL_MAX;
+    int closest_cluster = -1;
+    for (int cluster_id = 0; cluster_id < k; cluster_id++) {
+        double dist = 0.0;
+        for (int i = 0; i < n; ++i) {
+            auto diff = d_points[pointId * n + i] - d_clusters[cluster_id * n + i];
+            dist += diff * diff;
+        }
+
+        //finding new closest cluster
+        if (dist < min_dist) {
+            min_dist = dist;
+            closest_cluster = cluster_id;
+        }
+    }
+    d_membership[pointId] = closest_cluster;
+}
+
 
 __global__ void updatePoints(
     const int N,
@@ -27,7 +57,7 @@ __global__ void updatePoints(
     for (int cluster_id = 0; cluster_id < k; cluster_id++) {
         double dist = 0.0;
         for (int i = 0; i < n; ++i) {
-            auto diff = d_points[pointId * n + i] - d_clusters[cluster_id * k + i];
+            auto diff = d_points[pointId * n + i] - d_clusters[cluster_id * n + i];
             dist += diff * diff;
         }
 
@@ -62,8 +92,10 @@ __global__ void updateClusters(
     const int N,
     const int k,
     const int n,
+    const int fallbackIndexForEmtpyClusterCase,
+    const double *d_points,
     double *d_clusters,
-    const double *d_clusterSums,
+    double *d_clusterSums,
     const int *d_clusterCount
     ) {
     //todo divide into n * k threads so thread per dim of a kernel not per kernel, extremely minimal optimization though
@@ -72,9 +104,15 @@ __global__ void updateClusters(
 
     //thanks to the live average calculation all we need to do is just assign new centroid positions
     const auto clusterCount = d_clusterCount[clusterId];
+    if (clusterCount == 0) {
+        for (auto i = 0; i < n; ++i) {
+            d_clusters[clusterId * n + i] = d_points[fallbackIndexForEmtpyClusterCase * n + i];
+            d_clusterSums[clusterId * n + i] = 0.0;
+        }
+    }
     for (auto i = 0; i < n; ++i) {
-        const auto newPos = d_clusterSums[clusterId * k + i] / clusterCount;
-        d_clusters[clusterId * k + i] = newPos;
+        const auto newPos = d_clusterSums[clusterId * n + i] / clusterCount;
+        d_clusters[clusterId * n + i] = newPos;
     }
 }
 

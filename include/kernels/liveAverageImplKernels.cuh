@@ -5,6 +5,15 @@
 #ifndef LIVEAVERAGEIMPLKERNELS_CUH
 #define LIVEAVERAGEIMPLKERNELS_CUH
 
+__global__ void calculateInitialMemberships(
+    int N,
+    int k,
+    int n,
+    const double *d_points,
+    int *d_membership,
+    const double *d_clusters
+    );
+
 __global__ void updatePoints(
     int N,
     int k,
@@ -21,12 +30,13 @@ __global__ void updateClusters(
     int N,
     int k,
     int n,
+    int fallbackIndexForEmtpyClusterCase,
+    const double* d_points,
     double* d_clusters,
-    const double* d_clusterSums,
+    double* d_clusterSums,
     const int* d_clusterCount
     );
 
-//todo simple reduction sum can be done with thrust for now
 __global__ void determineInitialClusterAverages(
     int N,
     int k,

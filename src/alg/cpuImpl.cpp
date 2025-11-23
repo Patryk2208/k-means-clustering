@@ -6,10 +6,12 @@
 
 #include <iostream>
 #include <limits>
+#include <random>
 
 void CpuImpl::run() const {
     //host variables init
     //c_points, c_clusters and c_membership already initialized
+    //c_points is N * n in AoS mode
 
     auto c_membershipChanges = 0;
 
@@ -39,18 +41,21 @@ void CpuImpl::run() const {
     int counter = 0;
     assignInitialMemberships(c_points_, c_membership_, c_clusters_);
     precomputeClusterAverages(c_points_, c_membership_, c_clusterSums, c_clusterCount);
-    updateClusters(&c_membershipChanges, c_clusters_, c_membership_, c_clusterSums, c_clusterCount);
+    updateClusters(c_points_, c_clusters_, c_clusterSums, c_clusterCount);
+
+    print();
+    printClusterMetadata(c_clusterSums, c_clusterCount);
+
     ++counter;
-    c_membershipChanges = 0;
     printf("iteration %d\n", counter);
     while (true) {
+        c_membershipChanges = 0;
         updatePoints(&c_membershipChanges, c_points_, c_clusters_, c_membership_, c_clusterSums, c_clusterCount);
         if (counter >= maxIterations_ || c_membershipChanges <= membershipChangesThreshold_)
             break;
-        updateClusters(&c_membershipChanges, c_clusters_, c_membership_, c_clusterSums, c_clusterCount);
+        updateClusters(c_points_, c_clusters_, c_clusterSums, c_clusterCount);
         ++counter;
         printf("iteration %d, changes: %d\n", counter, c_membershipChanges);
-        c_membershipChanges = 0;
     }
 
     delete[] c_clusterSums;
@@ -84,9 +89,9 @@ void CpuImpl::assignInitialMemberships(const double *c_points, int *c_membership
 void CpuImpl::precomputeClusterAverages(const double *c_points, const int* c_membership,
     double *c_clusterSums, int *c_clusterCount) const {
     for (auto i = 0; i < N_; i++) {
+        c_clusterCount[c_membership[i]]++;
         for (int j = 0; j < n_; j++) {
             c_clusterSums[c_membership[i] * n_ + j] += c_points[i * n_ + j];
-            c_clusterCount[c_membership[i]]++;
         }
     }
 }
@@ -132,10 +137,19 @@ void CpuImpl::updatePoints(int *c_membershipChanges, const double *c_points, con
     }
 }
 
-void CpuImpl::updateClusters(const int *c_membershipChanges, double *c_clusters, const int *c_membership,
-                             const double *c_clusterSums, const int *c_clusterCount) const {
+void CpuImpl::updateClusters(const double *c_points, double *c_clusters,
+                             double *c_clusterSums, const int *c_clusterCount) const {
     for (auto clusterId = 0; clusterId < k_; clusterId++) {
         const auto clusterCount = c_clusterCount[clusterId];
+        if (clusterCount == 0) {
+            auto gen = std::default_random_engine(std::random_device{}());
+            auto randomPointIndex = std::uniform_int_distribution(0, N_)(gen);
+            for (auto i = 0; i < n_; ++i) {
+                const auto newPos = c_points[randomPointIndex * n_ + i];
+                c_clusters[clusterId * n_ + i] = newPos;
+                c_clusterSums[clusterId * n_ + i] = 0.0;
+            }
+        }
         for (auto i = 0; i < n_; ++i) {
             const auto newPos = c_clusterSums[clusterId * n_ + i] / clusterCount;
             c_clusters[clusterId * n_ + i] = newPos;
@@ -147,7 +161,7 @@ void CpuImpl::updateClusters(const int *c_membershipChanges, double *c_clusters,
 void CpuImpl::print() const {
     std::cout << "points and membership" << std::endl;
     for (int i = 0; i < N_; i++) {
-        std::cout << c_membership_[i] << " " << std::endl;
+        std::cout << c_membership_[i] << " : ";
         for (int j = 0; j < n_; j++) {
             std::cout << c_points_[i * n_ + j] << " ";
         }
@@ -158,6 +172,18 @@ void CpuImpl::print() const {
     for (int i = 0; i < k_; i++) {
         for (int j = 0; j < n_; j++) {
             std::cout << c_clusters_[i * n_ + j] << " ";
+        }
+        std::cout << std::endl;
+    }
+    std::cout << std::endl;
+}
+
+void CpuImpl::printClusterMetadata(const double *c_clusterSums, const int *c_clusterCount) const {
+    std::cout << "cluster count and sums" << std::endl;
+    for (int i = 0; i < k_; i++) {
+        std::cout << c_clusterCount[i] << " : ";
+        for (int j = 0; j < n_; j++) {
+            std::cout << c_clusterSums[i * n_ + j] << " ";
         }
         std::cout << std::endl;
     }

@@ -17,8 +17,15 @@ public:
 
     void run() const override;
 private:
-    void computeClusterSumsAndCount(const double *d_points, const int *d_membership,
-        double *d_clusterSums, int *d_clusterCounts) const;
+    void assignInitialMemberships(const double* d_points, int* d_membership, const double* d_clusters) const;
+    void computeClusterSumsAndCount(const double *d_points, const int *d_membership, const double* d_clusters,//temp
+        double *d_clusterSums, int *d_clusterCount) const;
+    int pointUpdate(int* d_membershipChanges, const double *d_points, int *d_membership, const double *d_clusters, double *d_clusterSums,
+                     int *d_clusterCount) const;
+    void clusterUpdate(const double *d_points, double *d_clusters, double *d_clusterSums,
+                       const int *d_clusterCount) const;
+    void printCurrentState(const double* d_points, const int* d_membership, const double* d_clusters) const;
+    void printClusterMetadata(const double *d_clusterSums, const int *d_clusterCount) const;
 };
 
 #endif //LIVEAVERAGEIMPL_HPP
