@@ -55,7 +55,7 @@ void SumClustersImpl::run() const {
 
             //membership changes for end condition
             auto c_membershipChanges = getMembershipChanges(d_oldMembership.get(), d_membership.get());
-            if (counter >= maxIterations_ || c_membershipChanges >= membershipChangesThreshold_) {
+            if (counter >= maxIterations_ || c_membershipChanges <= membershipChangesThreshold_) {
                 break;
             }
 

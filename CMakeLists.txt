@@ -83,3 +83,8 @@ add_test(NAME Small_printable_gpu_test
         COMMAND KMeans txt gpu1 ../tests/smallTest1.txt ../tests/smallTest1_results_gpu_la.txt -v
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
+
+add_test(NAME Correctness_test_gpu_la
+        COMMAND KMeans bin gpu1 ../tests/KMeans_files/points_5mln_4d_5c.dat ../tests/correctness_test_gpu_la_results.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)

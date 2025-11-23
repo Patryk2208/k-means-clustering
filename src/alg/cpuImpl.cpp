@@ -43,9 +43,6 @@ void CpuImpl::run() const {
     precomputeClusterAverages(c_points_, c_membership_, c_clusterSums, c_clusterCount);
     updateClusters(c_points_, c_clusters_, c_clusterSums, c_clusterCount);
 
-    print();
-    printClusterMetadata(c_clusterSums, c_clusterCount);
-
     ++counter;
     printf("iteration %d\n", counter);
     while (true) {

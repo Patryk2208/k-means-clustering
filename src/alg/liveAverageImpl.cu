@@ -65,24 +65,24 @@ void LiveAverageImpl::run() const {
 
 
         //main kernel computations
+        auto counter = 0;
         // initial reduction of clusterSums and clusterCount
         assignInitialMemberships(d_points.get(), d_membership.get(), d_clusters.get());
         computeClusterSumsAndCount(d_points.get(), d_membership.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
         clusterUpdate(d_points.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
+        printf("iteration %d\n", counter);
 
-        printCurrentState(d_points.get(), d_membership.get(), d_clusters.get());
-        printClusterMetadata(d_clusterSums.get(), d_clusterCount.get());
         //main loop
-        auto counter = 0;
         while (true) {
             CUDA_CHECK(cudaMemset(d_membershipChanges.get(), 0, sizeof(int)));
             *c_membershipChanges = pointUpdate(d_membershipChanges.get(), d_points.get(), d_membership.get(),
                 d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
-            if (counter >= maxIterations_ || *c_membershipChanges < membershipChangesThreshold_) {
+            if (counter >= maxIterations_ || *c_membershipChanges <= membershipChangesThreshold_) {
                 break;
             }
             clusterUpdate(d_points.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
             counter++;
+            printf("iteration %d\n", counter);
         }
 
         //results
@@ -148,7 +148,6 @@ void LiveAverageImpl::computeClusterSumsAndCount(const double* d_points, const i
     auto thrust_clusterCount = thrust::device_ptr<int>(d_clusterCount);
     auto thrust_clusterSums = thrust::device_vector<double>(k_ * n_);
 
-    printCurrentState(d_points, d_membership, d_clusters); //temp
     //convert to SoA
     thrust::for_each(
         thrust::device,
@@ -157,7 +156,6 @@ void LiveAverageImpl::computeClusterSumsAndCount(const double* d_points, const i
         aos_to_soa_converter(N_, n_, d_points, thrust::raw_pointer_cast(thrust_pointsSoA.data()))
     );
 
-    printCurrentState(thrust::raw_pointer_cast(thrust_pointsSoA.data()), d_membership, d_clusters); //temp
     //sort membership and points
     thrust::device_vector<int> sorted_membership;
     for (int dim = 0; dim < n_; ++dim) {
@@ -169,10 +167,6 @@ void LiveAverageImpl::computeClusterSumsAndCount(const double* d_points, const i
         );
     }
 
-    printCurrentState(thrust::raw_pointer_cast(thrust_pointsSoA.data()),
-                      thrust::raw_pointer_cast(sorted_membership.data()),
-                      d_clusters); //temp
-    printClusterMetadata(thrust::raw_pointer_cast(thrust_clusterSums.data()), thrust_clusterCount.get());
     //compute cluster counts
     thrust::reduce_by_key(
         sorted_membership.begin(), sorted_membership.end(),
@@ -180,7 +174,6 @@ void LiveAverageImpl::computeClusterSumsAndCount(const double* d_points, const i
         thrust::make_discard_iterator(),
         thrust_clusterCount
     );
-    printClusterMetadata(thrust::raw_pointer_cast(thrust_clusterSums.data()), thrust_clusterCount.get());
 
     //compute cluster sums
     for (int dim = 0; dim < n_; ++dim) {
@@ -191,7 +184,6 @@ void LiveAverageImpl::computeClusterSumsAndCount(const double* d_points, const i
             thrust_clusterSums.begin() + dim * k_
         );
     }
-    printClusterMetadata(thrust::raw_pointer_cast(thrust_clusterSums.data()), thrust_clusterCount.get());
 
     //convert clusterSums to AoS
     thrust::for_each(
@@ -200,7 +192,6 @@ void LiveAverageImpl::computeClusterSumsAndCount(const double* d_points, const i
         thrust::make_counting_iterator(k_),
         soa_to_aos_converter(k_, n_, thrust::device_pointer_cast(thrust_clusterSums.data()).get(), d_clusterSums)
     );
-    printClusterMetadata(d_clusterSums, d_clusterCount);
 }
 
 
