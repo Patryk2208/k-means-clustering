@@ -10,6 +10,7 @@
 #include "app/dataParser.hpp"
 #include "app/logger.hpp"
 #include "app/programConfig.hpp"
+#include "rendering/openGLRenderer.hpp"
 
 int main(int argc, char** argv) {
     try {

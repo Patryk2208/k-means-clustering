@@ -21,7 +21,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_STANDARD 20)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
-####find_package(CUDAToolkit REQUIRED)
+find_package(CUDAToolkit REQUIRED)
 
 #get_filename_component(CUDA_INCLUDE_DIR "${CUDAToolkit_INCLUDE_DIRS}" ABSOLUTE)
 ####set(CUDA_cuda_driver_LIBRARY "/usr/lib64/libcuda.so" CACHE FILEPATH "Override stub library" FORCE)
@@ -35,6 +35,9 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(cli11)
 
+find_package(OpenGL REQUIRED)
+find_package(glfw3 REQUIRED)
+
 add_executable(KMeans
         src/app/main.cpp
         src/app/dataParser.cpp
@@ -46,13 +49,16 @@ add_executable(KMeans
 
         src/kernels/liveAverageImplKernels.cu
         src/kernels/sumClustersImplKernels.cu
+        src/rendering/openGLRenderer.cpp
 )
 
 target_include_directories(KMeans PUBLIC include)
 
 target_link_libraries(KMeans PRIVATE
         CLI11::CLI11
-        ####CUDA::cudart
+        OpenGL::GL
+        glfw
+        CUDA::cudart
 )
 
 #if(EXISTS "${CUDA_INCLUDE_DIR}/cccl")
