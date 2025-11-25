@@ -50,6 +50,7 @@ add_executable(KMeans
         src/kernels/liveAverageImplKernels.cu
         src/kernels/sumClustersImplKernels.cu
         src/rendering/openGLRenderer.cpp
+        src/alg/baseAlg.cpp
 )
 
 target_include_directories(KMeans PUBLIC include)
@@ -92,5 +93,10 @@ add_test(NAME Small_printable_gpu_test
 
 add_test(NAME Correctness_test_gpu_la
         COMMAND KMeans bin gpu1 ../tests/KMeans_files/points_5mln_4d_5c.dat ../tests/correctness_test_gpu_la_results.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+add_test(NAME Small_printable_gpu_sum_test
+        COMMAND KMeans txt gpu2 ../tests/smallTest1.txt ../tests/smallTest1_results_gpu_sum.txt -v
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )

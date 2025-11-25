@@ -14,8 +14,12 @@
 void SumClustersImpl::run() const {
     try {
         //host variables init
-
         //c_points, c_clusters and c_membership already initialized
+        for (int i = 0; i < k_; ++i) {
+            for (int j = 0; j < n_; ++j) {
+                c_clusters_[i * n_ + j] = c_points_[i * n_ + j];
+            }
+        }
 
         //device variables init
         auto d_points = CudaResource<double>(N_ * n_); //AoS
@@ -30,7 +34,6 @@ void SumClustersImpl::run() const {
         CUDA_CHECK(cudaMemcpy(d_membership.get(), c_membership_, N_ * sizeof(int), cudaMemcpyHostToDevice));
 
         //grid and block sizes
-
         //N threads for point update, so
         auto pointsUpdateBlockSize = 256;
         auto pointsUpdateGridSize = (N_ + pointsUpdateBlockSize - 1) / pointsUpdateBlockSize;
@@ -136,7 +139,7 @@ int SumClustersImpl::recursiveReduceMembershipChanges(int currentLength, int *d_
 void SumClustersImpl::updateClusters(const double *d_points, double *d_clusters, const int *d_membership) const {
     auto d_pointsCopy = CudaResource<double>(N_ * n_);
 
-    auto reducePointsInitialBlockSize = dim3(256, 32);
+    auto reducePointsInitialBlockSize = dim3(64, 16);
     auto reducePointsInitialGridSize = dim3(
         (N_ + reducePointsInitialBlockSize.x - 1) / reducePointsInitialBlockSize.x,
         (n_ + reducePointsInitialBlockSize.y - 1) / reducePointsInitialBlockSize.y);
@@ -149,7 +152,7 @@ void SumClustersImpl::updateClusters(const double *d_points, double *d_clusters,
     for (auto clusterId = 0; clusterId < k_; ++clusterId) {
         //sum finding
         CUDA_CHECK(cudaMemcpy(d_pointsCopy.get(), d_points, N_ * n_ * sizeof(double), cudaMemcpyDeviceToDevice));
-        sumPointsInitial<<<reducePointsInitialBlockSize, reducePointsInitialGridSize>>>(
+        sumPointsInitial<<<reducePointsInitialGridSize, reducePointsInitialBlockSize>>>(
             N_, k_, n_, clusterId, d_membership, d_pointsCopy.get(), d_initialSumResults.get());
         KERNEL_CHECK();
         CUDA_CHECK(cudaDeviceSynchronize());
@@ -171,17 +174,17 @@ void SumClustersImpl::updateClusters(const double *d_points, double *d_clusters,
 
 void SumClustersImpl::recursiveReduceClusterSum(int clusterId, int currentLength, double *result,
                                                 double *d_input) const {
-    auto reducePointsBlockSize = dim3(256, 32);
+    auto reducePointsBlockSize = dim3(64, 16);
     auto reducePointsGridSize = dim3(
         (currentLength + reducePointsBlockSize.x - 1) / reducePointsBlockSize.x,
         (n_ + reducePointsBlockSize.y - 1) / reducePointsBlockSize.y);
 
-    auto d_output = CudaResource<double>(reducePointsGridSize.x * reducePointsGridSize.y);
+    auto d_output = CudaResource<double>(reducePointsGridSize.x * n_);
 
     if (reducePointsGridSize.x < 2) {
         reducePoints<<<reducePointsGridSize, reducePointsBlockSize>>>(N_, k_, n_, d_input, d_input);
         KERNEL_CHECK();
-        CUDA_CHECK(cudaMemcpy(&result, d_input, n_ * sizeof(double), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(result, d_input, n_ * sizeof(double), cudaMemcpyDeviceToHost));
     }
     else {
         reducePoints<<<reducePointsGridSize, reducePointsBlockSize>>>(N_, k_, n_, d_input, d_output.get());
@@ -195,7 +198,7 @@ void SumClustersImpl::recursiveReduceClusterCount(int clusterId, int currentLeng
         (currentLength + reducePointsBlockSize.x - 1) / reducePointsBlockSize.x,
         (n_ + reducePointsBlockSize.y - 1) / reducePointsBlockSize.y);
 
-    auto d_output = CudaResource<double>(reducePointsGridSize.x * reducePointsGridSize.y);
+    auto d_output = CudaResource<double>(reducePointsGridSize.x);
 
     if (reducePointsGridSize.x < 2) {
         reducePoints<<<reducePointsGridSize, reducePointsBlockSize>>>(N_, k_, n_, d_input, d_input);

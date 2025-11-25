@@ -8,30 +8,27 @@
 #include <GLFW/glfw3.h>
 #include <cuda_runtime.h>
 #include <cuda_gl_interop.h>
+#include <macros.cuh>
+
+class BaseRenderer {
+public:
+    virtual ~BaseRenderer() = 0;
+    virtual void render() = 0;
+    virtual void unmapAllResources() = 0;
+    virtual GLuint registerCudaResource(size_t size, size_t typeSize);
+};
 
 template<int Dim>
-class OpenGlRenderer final {
+class OpenGlRenderer final : public BaseRenderer {
     static_assert(Dim == 2 || Dim == 3, "OpenGlRenderer can only display 2 or 3 dimensions");
 public:
     OpenGlRenderer(int width, int height);
     ~OpenGlRenderer();
 
-    void subscribeToAlg(BaseAlg* alg) const;
-    void unsubscribeFromAlg() const;
+    GLuint registerCudaResource(size_t size, size_t typeSize) override;
 
-    void prepareBuffersForAlg() const; //todo
-
-    void render();
-    void clear();
-    void swapBuffers();
-
-    void registerCUDABuffer(void* cuda_buffer, size_t element_count, size_t element_stride);
-    void unregisterCUDABuffer();
-    void* mapCUDABuffer();
-    void unmapCUDABuffer();
-
-    bool shouldClose() const;
-    void pollEvents();
+    void unmapAllResources() override;
+    void render() override;
 
     GLFWwindow* getWindow() const { return window_; }
 private:

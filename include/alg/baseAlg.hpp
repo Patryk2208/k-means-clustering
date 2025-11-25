@@ -4,6 +4,10 @@
 
 #ifndef BASEALG_HPP
 #define BASEALG_HPP
+#include <macros.cuh>
+#include <vector>
+#include <rendering/openGLRenderer.hpp>
+
 #include "types.hpp"
 
 class BaseAlg {
@@ -23,6 +27,12 @@ public:
                      c_membership_(result_membership) {}
     virtual ~BaseAlg() = default;
     virtual void run() const = 0;
+    //rendering interface
+    BaseRenderer* renderer_ = nullptr;
+    void requestNextRender() const;
+    template<typename T>
+    CudaResource<T> requestDataAllocation(size_t data_size) const;
+
 };
 
 #endif //BASEALG_HPP

@@ -6,6 +6,7 @@
 #define MACROS_CUH
 
 #pragma once
+#include <cuda_gl_interop.h>
 #include <memory>
 #include <string>
 
@@ -52,9 +53,17 @@ private:
 template<typename T>
 class CudaResource {
     T* resource_;
+    cudaGraphicsResource_t graphicsResource_;
 public:
+    //todo
     explicit CudaResource(size_t size) {
+        graphicsResource_ = nullptr;
         CUDA_CHECK(cudaMalloc(&resource_, size * sizeof(T)));
+    }
+
+    explicit CudaResource(GLuint bufferId, unsigned int flags) {
+        resource_ = nullptr;
+        CUDA_CHECK(cudaGraphicsGLRegisterBuffer(&graphicsResource_, bufferId, flags));
     }
 
     ~CudaResource() {
@@ -69,10 +78,17 @@ public:
     CudaResource& operator=(const CudaResource&) = delete;
 
     // Accessors
-    T* get() const { return resource_; }
-    T* operator->() const { return resource_; }
-    T& operator*() const { return *resource_; }
-    explicit operator bool() const { return resource_ != nullptr; }
+    T* get() {
+        if (graphicsResource_) {
+            void* temp_ptr;
+            CUDA_CHECK(cudaGraphicsMapResources(1, &graphicsResource_));
+            CUDA_CHECK(cudaGraphicsResourceGetMappedPointer(&temp_ptr, nullptr, graphicsResource_));
+            return static_cast<T*>(temp_ptr);
+        }
+        return resource_;
+    }
+    /*T* operator->() const { return resource_; }
+    T& operator*() const { return *resource_; }*/
 };
 
 #endif //MACROS_CUH

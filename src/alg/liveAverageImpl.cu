@@ -20,23 +20,6 @@
 
 void LiveAverageImpl::run() const {
     try {
-        /*//cuda debug ===========
-        int count = 0;
-        cudaGetDeviceCount(&count);
-        printf("Device count: %d\n", count);
-
-        cudaError_t err = cudaSetDevice(0);
-        printf("cudaSetDevice(0): %s\n", cudaGetErrorString(err));
-        CUDA_CHECK(cudaFree(nullptr));
-        cudaError_t prev = cudaGetLastError();
-        if (prev != cudaSuccess) {
-            printf("Previous CUDA error: %s\n", cudaGetErrorString(prev));
-        }
-        size_t free_bytes, total_bytes;
-        CUDA_CHECK(cudaMemGetInfo(&free_bytes, &total_bytes));
-        printf("Free: %zu MB, Total: %zu MB\n", free_bytes / (1024*1024),
-                                             total_bytes / (1024*1024));
-        //==================*/
         //host variables init
         //c_points, c_clusters and c_membership already initialized
         //c_points is in AoS mode
