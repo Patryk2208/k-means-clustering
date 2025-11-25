@@ -34,11 +34,11 @@ void LiveAverageImpl::run() const {
         //device variables init
         auto d_membershipChanges = CudaResource<int>(1);
         //auto d_points = CudaResource<double>(N_ * n_); //AoS
-        auto d_points = renderer_->registerCudaResourcePoints(N_ * n_); //AoS
+        auto d_points = requestPointsAllocation(N_ * n_); //AoS
         //auto d_clusters = CudaResource<double>(k_ * n_); //AoS
-        auto d_clusters = renderer_->registerCudaResourceClusters(k_ * n_);
+        auto d_clusters = requestClusterAllocation(k_ * n_);
         //auto d_membership = CudaResource<int>(N_);
-        auto d_membership = renderer_->registerCudaResourceMembership(N_);
+        auto d_membership = requestMembershipAllocation(N_);
         auto d_clusterSums = CudaResource<double>(k_ * n_); //AoS
         auto d_clusterCount = CudaResource<int>(k_);
 

@@ -37,9 +37,9 @@ void CpuImpl::run() const {
         c_clusterCount[i] = 0;
     }
 
-    auto render_points = renderer_->registerCudaResourcePoints(N_ * n_);
-    auto render_clusters = renderer_->registerCudaResourceClusters(k_ * n_);
-    auto render_membership = renderer_->registerCudaResourceMembership(N_);
+    auto render_points = requestPointsAllocation(N_ * n_);
+    auto render_clusters = requestClusterAllocation(k_ * n_);
+    auto render_membership = requestMembershipAllocation(N_);
     startRenderer();
 
     //main kernel computations

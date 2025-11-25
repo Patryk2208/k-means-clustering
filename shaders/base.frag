@@ -2,6 +2,8 @@
 
 in vec3 PointColor;
 
+out vec4 FragColor;
+
 void main() {
-    gl_FragColor = vec4(PointColor, 1.0);
+    FragColor = vec4(PointColor, 1.0);
 }

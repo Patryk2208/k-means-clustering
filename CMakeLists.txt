@@ -115,7 +115,20 @@ add_test(NAME Small_printable_gpu_sum_test
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
 
-add_test(NAME Display_small_cpu_test
-        COMMAND KMeans txt cpu ../tests/smallTest1.txt ../tests/smallTest1_results.txt -v -d
+add_test(NAME Display_2d_small_cpu_test
+        COMMAND KMeans txt cpu ../tests/2d_small_display_test.txt ../tests/2d_small_display_test_results.txt -v -d
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+set_tests_properties(Display_2d_small_cpu_test
+        PROPERTIES
+        ENVIRONMENT "__NV_PRIME_RENDER_OFFLOAD=1;__GLX_VENDOR_LIBRARY_NAME=nvidia;__VK_LAYER_NV_optimus=NVIDIA_only"
+)
+
+add_test(NAME Display_3d_small_cpu_test
+        COMMAND KMeans txt cpu ../tests/3d_small_display_test.txt ../tests/3d_small_display_test_results.txt -v -d
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+set_tests_properties(Display_3d_small_cpu_test
+        PROPERTIES
+        ENVIRONMENT "__NV_PRIME_RENDER_OFFLOAD=1;__GLX_VENDOR_LIBRARY_NAME=nvidia;__VK_LAYER_NV_optimus=NVIDIA_only"
 )

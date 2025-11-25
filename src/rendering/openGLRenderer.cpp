@@ -2,7 +2,9 @@
 // Created by patryk on 11/24/25.
 //
 
+#include <iostream>
 #include <stdexcept>
+#include <vector>
 #include <glad/glad.h>
 #include <rendering/openGLRenderer.hpp>
 #include "rendering/helpers.hpp"
@@ -15,7 +17,7 @@ OpenGlRenderer<Dim>::OpenGlRenderer(int width, int height, int N, int k) : width
     initShaders();
     initializeModelMatrix();
     initializeViewMatrix();
-    initializeProjectionMatrix(0.0, 0.0, 0.05);
+    initializeProjectionMatrix(0.0, 0.0, 1.0);
     initializeClusterColors();
     initialized_ = true;
 }
@@ -70,28 +72,30 @@ void OpenGlRenderer<Dim>::initOpenGL() {
         throw std::runtime_error("Failed to initialize GLFW");
     }
 
-    // OpenGL context hints
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-    glfwWindowHint(GLFW_RESIZABLE, GL_FALSE);
 
-    // Create window
-    window_ = glfwCreateWindow(width_, height_, "OpenGL Renderer", nullptr, nullptr);
+    glfwWindowHint(GLFW_DEPTH_BITS, 24);
+
+    window_ = glfwCreateWindow(width_, height_, "KMeans renderer", nullptr, nullptr);
     if (!window_) {
         glfwTerminate();
         throw std::runtime_error("Failed to create GLFW window");
     }
 
     glfwMakeContextCurrent(window_);
-    glfwSwapInterval(1); // VSync on
 
-    /*// Initialize GLEW
-    glewExperimental = GL_TRUE;
-    if (glewInit() != GLEW_OK) {
-        throw std::runtime_error("Failed to initialize GLEW");
-    }*/
+    glfwSwapInterval(1);
+
+    if (!gladLoadGL()) {
+        throw std::runtime_error("Failed to initialize GLAD");
+    }
+
+    //fullscreen
+    glfwSetWindowAttrib(window_, GLFW_DECORATED, GLFW_FALSE);
+    glfwMaximizeWindow(window_);
 
     if constexpr (Dim == 3) {
         glEnable(GL_DEPTH_TEST);
@@ -308,6 +312,7 @@ CudaResource<double> OpenGlRenderer<Dim>::registerCudaResourcePoints(size_t size
     glBufferData(GL_ARRAY_BUFFER, size * sizeof(double), nullptr, GL_DYNAMIC_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     auto res = CudaResource<double>(pointsVbo_, cudaGLMapFlagsNone);
+    pointsInitialized_ = true;
     return res;
 }
 
@@ -318,6 +323,7 @@ CudaResource<double> OpenGlRenderer<Dim>::registerCudaResourceClusters(size_t si
     glBufferData(GL_ARRAY_BUFFER, size * sizeof(double), nullptr, GL_DYNAMIC_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     auto res = CudaResource<double>(clustersVbo_, cudaGLMapFlagsNone);
+    clustersInitialized_ = true;
     return res;
 }
 
@@ -328,6 +334,7 @@ CudaResource<int> OpenGlRenderer<Dim>::registerCudaResourceMembership(size_t siz
     glBufferData(GL_ARRAY_BUFFER, size * sizeof(int), nullptr, GL_DYNAMIC_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     auto res = CudaResource<int>(membershipVbo_, cudaGLMapFlagsNone);
+    membershipInitialized_ = true;
     return res;
 }
 
@@ -353,23 +360,40 @@ void OpenGlRenderer<Dim>::changeFrame() {
     glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+    std::array<float,16> identity = {
+        1,0,0,0,
+        0,1,0,0,
+        0,0,1,0,
+        0,0,0,1
+    };
 
     glUseProgram(pointsProgram_);
 
-    glUniformMatrix4fv(uModelMatrix_, 1, GL_FALSE, modelMatrix_.data());
-    glUniformMatrix4fv(uViewMatrix_, 1, GL_FALSE, viewMatrix_.data());
-    glUniformMatrix4fv(uProjectionMatrix_, 1, GL_FALSE, projectionMatrix_.data());
+    glUniformMatrix4fv(uModelMatrix_, 1, GL_FALSE, identity.data());
+    glUniformMatrix4fv(uViewMatrix_, 1, GL_FALSE, identity.data());
+    glUniformMatrix4fv(uProjectionMatrix_, 1, GL_FALSE, identity.data());
     glUniform3fv(uClusterColors_, MAX_CLUSTERS, clusterColors_.data());
 
     glBindVertexArray(pointsVao_);
+    //debug
+    /*std::vector<double> points(N_ * Dim);
+    glBindBuffer(GL_ARRAY_BUFFER, pointsVbo_);
+    glGetBufferSubData(GL_ARRAY_BUFFER, 0, points.size() * sizeof(double), points.data());
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    for (size_t i = 0; i < N_; ++i) {
+        std::cout << "Point " << i << ": ";
+        for (int d = 0; d < Dim; ++d)
+            std::cout << points[i*Dim + d] << " ";
+        std::cout << "\n";
+    }*/
     glDrawArrays(GL_POINTS, 0, N_);
 
 
     glUseProgram(clustersProgram_);
 
-    glUniformMatrix4fv(uModelMatrix_, 1, GL_FALSE, modelMatrix_.data());
-    glUniformMatrix4fv(uViewMatrix_, 1, GL_FALSE, viewMatrix_.data());
-    glUniformMatrix4fv(uProjectionMatrix_, 1, GL_FALSE, projectionMatrix_.data());
+    glUniformMatrix4fv(uModelMatrix_, 1, GL_FALSE, identity.data());
+    glUniformMatrix4fv(uViewMatrix_, 1, GL_FALSE, identity.data());
+    glUniformMatrix4fv(uProjectionMatrix_, 1, GL_FALSE, identity.data());
     glUniform3fv(uClusterColors_, MAX_CLUSTERS, clusterColors_.data());
 
     glBindVertexArray(clustersVao_);
