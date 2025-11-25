@@ -33,11 +33,16 @@ void LiveAverageImpl::run() const {
 
         //device variables init
         auto d_membershipChanges = CudaResource<int>(1);
-        auto d_points = CudaResource<double>(N_ * n_); //AoS
-        auto d_clusters = CudaResource<double>(k_ * n_); //AoS
-        auto d_membership = CudaResource<int>(N_);
+        //auto d_points = CudaResource<double>(N_ * n_); //AoS
+        auto d_points = renderer_->registerCudaResourcePoints(N_ * n_); //AoS
+        //auto d_clusters = CudaResource<double>(k_ * n_); //AoS
+        auto d_clusters = renderer_->registerCudaResourceClusters(k_ * n_);
+        //auto d_membership = CudaResource<int>(N_);
+        auto d_membership = renderer_->registerCudaResourceMembership(N_);
         auto d_clusterSums = CudaResource<double>(k_ * n_); //AoS
         auto d_clusterCount = CudaResource<int>(k_);
+
+        startRenderer();
 
 
         //device variables copy
@@ -46,6 +51,7 @@ void LiveAverageImpl::run() const {
         CUDA_CHECK(cudaMemcpy(d_clusters.get(), c_clusters_, n_ * k_ * sizeof(double), cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(d_membership.get(), c_membership_, N_ * sizeof(int), cudaMemcpyHostToDevice));
 
+        requestNextRender(d_points, d_clusters, d_membership);
 
         //main kernel computations
         auto counter = 0;
@@ -54,6 +60,8 @@ void LiveAverageImpl::run() const {
         computeClusterSumsAndCount(d_points.get(), d_membership.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
         clusterUpdate(d_points.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
         printf("iteration %d\n", counter);
+
+        requestNextRender(d_points, d_clusters, d_membership);
 
         //main loop
         while (true) {
@@ -66,6 +74,7 @@ void LiveAverageImpl::run() const {
             clusterUpdate(d_points.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
             counter++;
             printf("iteration %d\n", counter);
+            requestNextRender(d_points, d_clusters, d_membership);
         }
 
         //results

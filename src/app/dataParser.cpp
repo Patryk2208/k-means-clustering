@@ -56,6 +56,9 @@ ProgramConfig& DataParser::parse(int argc, char **argv) {
         app_.parse(argc, argv);
         Logger::verbosity = appConfig_.verbose_ ? 1 : 0;
         getDataFromFile();
+        if (appConfig_.display_ && !(appConfig_.data_.n_ == 2 || appConfig_.data_.n_ == 3)) {
+            throw std::runtime_error("Can only display 2 or 3 dimensions");
+        }
     }
     catch (const CLI::ParseError &e) {
         Logger::error(e.what());

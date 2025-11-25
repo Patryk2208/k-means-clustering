@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.31)
 set(CMAKE_CUDA_ARCHITECTURES native)
 set(CMAKE_CUDA_COMPILER nvcc)
-project(k_means_clustering LANGUAGES CXX CUDA)
+project(k_means_clustering LANGUAGES CXX C CUDA)
 
 ####set(CMAKE_VERBOSE_MAKEFILE ON CACHE BOOL "Always build verbosely") ###testing
 
@@ -42,9 +42,8 @@ FetchContent_Declare(
         GIT_SHALLOW    TRUE
 )
 FetchContent_MakeAvailable(glad)
-add_library(glad_lib src/glad.c)
-set_target_properties(glad_lib PROPERTIES LINKER_LANGUAGE CXX)
-target_include_directories(glad_lib PUBLIC include/glad include/KHR)
+add_library(glad_lib STATIC src/glad.c)
+target_include_directories(glad_lib PUBLIC include)
 
 
 find_package(OpenGL REQUIRED)
@@ -113,5 +112,10 @@ add_test(NAME Correctness_test_gpu_la
 
 add_test(NAME Small_printable_gpu_sum_test
         COMMAND KMeans txt gpu2 ../tests/smallTest1.txt ../tests/smallTest1_results_gpu_sum.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+add_test(NAME Display_small_cpu_test
+        COMMAND KMeans txt cpu ../tests/smallTest1.txt ../tests/smallTest1_results.txt -v -d
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )

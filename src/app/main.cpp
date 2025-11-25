@@ -34,8 +34,19 @@ int main(int argc, char** argv) {
         }
         else
             return EXIT_FAILURE;
+
+        if (config.display_) {
+            if (config.data_.n_ == 2) {
+                alg->setRenderer(new OpenGlRenderer<2>(1500, 1000, config.data_.N_, config.data_.k_));
+            }
+            else if (config.data_.n_ == 3) {
+                alg->setRenderer(new OpenGlRenderer<3>(1500, 1000, config.data_.N_, config.data_.k_));
+            }
+        }
+
         alg->run();
         dataParser.writeResults(result_membership, result_clusters);
+        alg->deleteRenderer();
         delete alg;
         delete[] result_clusters;
         delete[] result_membership;

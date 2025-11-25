@@ -20,6 +20,8 @@ protected:
     double* c_points_;
     double* c_clusters_;
     int* c_membership_;
+
+    BaseRenderer* renderer_ = nullptr;
 public:
     BaseAlg(const AlgData &data, double *result_clusters, int *result_membership, int maxIterations,
     int threshold) : membershipChangesThreshold_(threshold), maxIterations_(maxIterations), N_(data.N_), n_(data.n_),
@@ -28,8 +30,10 @@ public:
     virtual ~BaseAlg() = default;
     virtual void run() const = 0;
     //rendering interface
-    BaseRenderer* renderer_ = nullptr;
-    void requestNextRender(CudaResource<double> d_points, CudaResource<double> d_cluster, CudaResource<int> d_membership) const;
+    void setRenderer(BaseRenderer* renderer);
+    void deleteRenderer();
+    void startRenderer() const;
+    void requestNextRender(CudaResource<double>& d_points, CudaResource<double>& d_clusters, CudaResource<int>& d_membership) const;
     CudaResource<double> requestPointsAllocation(size_t data_size) const;
     CudaResource<double> requestClusterAllocation(size_t data_size) const;
     CudaResource<int> requestMembershipAllocation(size_t data_size) const;

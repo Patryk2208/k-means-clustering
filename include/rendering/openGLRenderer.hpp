@@ -13,16 +13,13 @@
 #include <types.hpp>
 
 class BaseRenderer {
-protected:
-    int N_;
-    int k_;
 public:
-    virtual ~BaseRenderer() = 0;
+    virtual ~BaseRenderer() {}
     virtual void startRenderer() = 0;
     virtual void changeFrame() = 0;
-    virtual CudaResource<double> registerCudaResourcePoints(size_t size);
-    virtual CudaResource<double> registerCudaResourceClusters(size_t size);
-    virtual CudaResource<int> registerCudaResourceMembership(size_t size);
+    virtual CudaResource<double> registerCudaResourcePoints(size_t size) = 0;
+    virtual CudaResource<double> registerCudaResourceClusters(size_t size) = 0;
+    virtual CudaResource<int> registerCudaResourceMembership(size_t size) = 0;
 };
 
 template<int Dim>
@@ -64,7 +61,7 @@ private:
     GLuint uClusterColors_;
     void initializeModelMatrix();
     void initializeViewMatrix();
-    void initializeProjectionMatrix(float centerX, float centerY, float zoom, int width, int height);
+    void initializeProjectionMatrix(float centerX, float centerY, float zoom);
     void initializeClusterColors();
 
 
@@ -73,6 +70,8 @@ private:
     GLuint clustersProgram_ = 0;
 
     // CUDA interop
+    int N_;
+    int k_;
     GLuint pointsVao_;
     GLuint pointsVbo_;
     GLuint clustersVao_;

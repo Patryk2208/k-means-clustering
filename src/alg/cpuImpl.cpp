@@ -37,11 +37,23 @@ void CpuImpl::run() const {
         c_clusterCount[i] = 0;
     }
 
+    auto render_points = renderer_->registerCudaResourcePoints(N_ * n_);
+    auto render_clusters = renderer_->registerCudaResourceClusters(k_ * n_);
+    auto render_membership = renderer_->registerCudaResourceMembership(N_);
+    startRenderer();
+
     //main kernel computations
     int counter = 0;
     assignInitialMemberships(c_points_, c_membership_, c_clusters_);
     precomputeClusterAverages(c_points_, c_membership_, c_clusterSums, c_clusterCount);
     updateClusters(c_points_, c_clusters_, c_clusterSums, c_clusterCount);
+
+    {
+        CUDA_CHECK(cudaMemcpy(render_points.get(), c_points_, N_ * n_ * sizeof(double), cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(render_clusters.get(), c_clusters_, k_ * n_ * sizeof(double), cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(render_membership.get(), c_membership_, N_ * sizeof(int), cudaMemcpyHostToDevice));
+        requestNextRender(render_points, render_clusters, render_membership);
+    }
 
     ++counter;
     printf("iteration %d\n", counter);
@@ -53,6 +65,12 @@ void CpuImpl::run() const {
         updateClusters(c_points_, c_clusters_, c_clusterSums, c_clusterCount);
         ++counter;
         printf("iteration %d, changes: %d\n", counter, c_membershipChanges);
+        {
+            CUDA_CHECK(cudaMemcpy(render_points.get(), c_points_, N_ * n_ * sizeof(double), cudaMemcpyHostToDevice));
+            CUDA_CHECK(cudaMemcpy(render_clusters.get(), c_clusters_, k_ * n_ * sizeof(double), cudaMemcpyHostToDevice));
+            CUDA_CHECK(cudaMemcpy(render_membership.get(), c_membership_, N_ * sizeof(int), cudaMemcpyHostToDevice));
+            requestNextRender(render_points, render_clusters, render_membership);
+        }
     }
 
     delete[] c_clusterSums;
@@ -80,8 +98,6 @@ void CpuImpl::assignInitialMemberships(const double *c_points, int *c_membership
         c_membership[pointId] = closest_cluster;
     }
 }
-
-
 
 void CpuImpl::precomputeClusterAverages(const double *c_points, const int* c_membership,
     double *c_clusterSums, int *c_clusterCount) const {
@@ -153,7 +169,6 @@ void CpuImpl::updateClusters(const double *c_points, double *c_clusters,
         }
     }
 }
-
 
 void CpuImpl::print() const {
     std::cout << "points and membership" << std::endl;

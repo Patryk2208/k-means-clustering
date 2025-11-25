@@ -15,7 +15,7 @@ OpenGlRenderer<Dim>::OpenGlRenderer(int width, int height, int N, int k) : width
     initShaders();
     initializeModelMatrix();
     initializeViewMatrix();
-    initializeProjectionMatrix();
+    initializeProjectionMatrix(0.0, 0.0, 0.05);
     initializeClusterColors();
     initialized_ = true;
 }
@@ -92,9 +92,6 @@ void OpenGlRenderer<Dim>::initOpenGL() {
     if (glewInit() != GLEW_OK) {
         throw std::runtime_error("Failed to initialize GLEW");
     }*/
-
-    // OpenGL basic setup
-    glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
 
     if constexpr (Dim == 3) {
         glEnable(GL_DEPTH_TEST);
@@ -214,8 +211,8 @@ void OpenGlRenderer<Dim>::initializeViewMatrix() {
 }
 
 template<>
-void OpenGlRenderer<2>::initializeProjectionMatrix(float centerX, float centerY, float zoom, int width, int height) {
-    float aspect = float(width) / float(height);
+void OpenGlRenderer<2>::initializeProjectionMatrix(float centerX, float centerY, float zoom) {
+    float aspect = float(width_) / float(height_);
 
     float halfH = 1.0f / zoom;           // world units half height
     float halfW = halfH * aspect;        // maintain aspect
@@ -237,6 +234,12 @@ void OpenGlRenderer<2>::initializeProjectionMatrix(float centerX, float centerY,
         1
     };
 }
+
+template<>
+void OpenGlRenderer<3>::initializeProjectionMatrix(float centerX, float centerY, float zoom) {
+
+}
+
 
 template<int Dim>
 void OpenGlRenderer<Dim>::initializeClusterColors() {
@@ -376,3 +379,7 @@ void OpenGlRenderer<Dim>::changeFrame() {
     glUseProgram(0);
     glfwSwapBuffers(window_);
 }
+
+
+template class OpenGlRenderer<2>;
+template class OpenGlRenderer<3>;

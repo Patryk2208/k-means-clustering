@@ -59,7 +59,7 @@ public:
     //todo
     explicit CudaResource(size_t size) {
         graphicsResource_ = nullptr;
-        CUDA_CHECK(cudaMalloc(&resource_, size * sizeof(T)));
+        CUDA_CHECK(cudaMalloc((void**)&resource_, size * sizeof(T)));
     }
 
     explicit CudaResource(GLuint bufferId, unsigned int flags) {
@@ -72,16 +72,25 @@ public:
             if (isMapped_) {
                 unmapResource();
             }
-            CUDA_CHECK(cudaGraphicsUnregisterResource(graphicsResource_));
+            cudaGraphicsUnregisterResource(graphicsResource_);
             return;
         }
-        cudaFree(resource_);
+        if (resource_) {
+            cudaFree(resource_);
+        }
     }
 
-    CudaResource(CudaResource&&) = default;
-    CudaResource& operator=(CudaResource&&) = default;
+    CudaResource(CudaResource&& other) noexcept
+        : resource_(other.resource_),
+          graphicsResource_(other.graphicsResource_),
+          isMapped_(other.isMapped_)
+    {
+        other.resource_ = nullptr;
+        other.graphicsResource_ = nullptr;
+        other.isMapped_ = false;
+    }
 
-    // No copy
+    CudaResource& operator=(CudaResource&&) = delete;
     CudaResource(const CudaResource&) = delete;
     CudaResource& operator=(const CudaResource&) = delete;
 
