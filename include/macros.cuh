@@ -54,6 +54,7 @@ template<typename T>
 class CudaResource {
     T* resource_;
     cudaGraphicsResource_t graphicsResource_;
+    bool isMapped_ = false;
 public:
     //todo
     explicit CudaResource(size_t size) {
@@ -67,6 +68,13 @@ public:
     }
 
     ~CudaResource() {
+        if (graphicsResource_) {
+            if (isMapped_) {
+                unmapResource();
+            }
+            CUDA_CHECK(cudaGraphicsUnregisterResource(graphicsResource_));
+            return;
+        }
         cudaFree(resource_);
     }
 
@@ -81,11 +89,23 @@ public:
     T* get() {
         if (graphicsResource_) {
             void* temp_ptr;
-            CUDA_CHECK(cudaGraphicsMapResources(1, &graphicsResource_));
+            if (!isMapped_) {
+                CUDA_CHECK(cudaGraphicsMapResources(1, &graphicsResource_));
+                isMapped_ = true;
+            }
             CUDA_CHECK(cudaGraphicsResourceGetMappedPointer(&temp_ptr, nullptr, graphicsResource_));
             return static_cast<T*>(temp_ptr);
         }
         return resource_;
+    }
+    void unmapResource() {
+        if (graphicsResource_ && isMapped_) {
+            CUDA_CHECK(cudaGraphicsUnmapResources(1, &graphicsResource_));
+            isMapped_ = false;
+        }
+    }
+    cudaGraphicsResource_t getGraphicsResource() const {
+        return graphicsResource_;
     }
     /*T* operator->() const { return resource_; }
     T& operator*() const { return *resource_; }*/

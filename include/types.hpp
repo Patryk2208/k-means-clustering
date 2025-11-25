@@ -5,6 +5,13 @@
 #ifndef TYPES_HPP
 #define TYPES_HPP
 
+#define MIN_POINTS 2
+#define MAX_POINTS 5e7
+#define MIN_DIMENSIONS 2
+#define MAX_DIMENSIONS 20
+#define MIN_CLUSTERS 2
+#define MAX_CLUSTERS 20
+
 struct AlgData {
     int N_; // points count
     int n_; //dimensions of a point

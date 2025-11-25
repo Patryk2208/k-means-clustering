@@ -29,10 +29,10 @@ public:
     virtual void run() const = 0;
     //rendering interface
     BaseRenderer* renderer_ = nullptr;
-    void requestNextRender() const;
-    template<typename T>
-    CudaResource<T> requestDataAllocation(size_t data_size) const;
-
+    void requestNextRender(CudaResource<double> d_points, CudaResource<double> d_cluster, CudaResource<int> d_membership) const;
+    CudaResource<double> requestPointsAllocation(size_t data_size) const;
+    CudaResource<double> requestClusterAllocation(size_t data_size) const;
+    CudaResource<int> requestMembershipAllocation(size_t data_size) const;
 };
 
 #endif //BASEALG_HPP

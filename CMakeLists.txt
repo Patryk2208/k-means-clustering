@@ -35,6 +35,18 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(cli11)
 
+FetchContent_Declare(
+        glad
+        GIT_REPOSITORY https://github.com/Dav1dde/glad.git
+        GIT_TAG        v2.0.8
+        GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(glad)
+add_library(glad_lib src/glad.c)
+set_target_properties(glad_lib PROPERTIES LINKER_LANGUAGE CXX)
+target_include_directories(glad_lib PUBLIC include/glad include/KHR)
+
+
 find_package(OpenGL REQUIRED)
 find_package(glfw3 REQUIRED)
 
@@ -57,6 +69,7 @@ target_include_directories(KMeans PUBLIC include)
 
 target_link_libraries(KMeans PRIVATE
         CLI11::CLI11
+        glad_lib
         OpenGL::GL
         glfw
         CUDA::cudart
@@ -71,6 +84,8 @@ target_link_libraries(KMeans PRIVATE
 
 
 set_target_properties(KMeans PROPERTIES CUDA_SEPARABLE_COMPILATION ON CUDA_STANDARD 20)
+
+add_compile_definitions(SHADERS_ROOT_DIR="${CMAKE_SOURCE_DIR}/shaders")
 
 ### =============================
 ### Testing Section

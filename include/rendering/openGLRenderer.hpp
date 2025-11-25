@@ -5,51 +5,84 @@
 #ifndef OPENGLRENDERER_HPP
 #define OPENGLRENDERER_HPP
 
+#include <array>
 #include <GLFW/glfw3.h>
 #include <cuda_runtime.h>
 #include <cuda_gl_interop.h>
 #include <macros.cuh>
+#include <types.hpp>
 
 class BaseRenderer {
+protected:
+    int N_;
+    int k_;
 public:
     virtual ~BaseRenderer() = 0;
-    virtual void render() = 0;
-    virtual void unmapAllResources() = 0;
-    virtual GLuint registerCudaResource(size_t size, size_t typeSize);
+    virtual void startRenderer() = 0;
+    virtual void changeFrame() = 0;
+    virtual CudaResource<double> registerCudaResourcePoints(size_t size);
+    virtual CudaResource<double> registerCudaResourceClusters(size_t size);
+    virtual CudaResource<int> registerCudaResourceMembership(size_t size);
 };
 
 template<int Dim>
 class OpenGlRenderer final : public BaseRenderer {
     static_assert(Dim == 2 || Dim == 3, "OpenGlRenderer can only display 2 or 3 dimensions");
 public:
-    OpenGlRenderer(int width, int height);
+    OpenGlRenderer(int width, int height, int N, int k);
     ~OpenGlRenderer();
 
-    GLuint registerCudaResource(size_t size, size_t typeSize) override;
+    CudaResource<double> registerCudaResourcePoints(size_t size) override;
+    CudaResource<double> registerCudaResourceClusters(size_t size) override;
+    CudaResource<int> registerCudaResourceMembership(size_t size) override;
 
-    void unmapAllResources() override;
-    void render() override;
+    void startRenderer() override;
+
+    void changeFrame() override;
 
     GLFWwindow* getWindow() const { return window_; }
 private:
     void initOpenGL();
     void initShaders();
-    void initBuffers();
-    void setupVertexAttributes();
+    void compileAndLinkShaders(const std::string &pointVertexShaderCode, const std::string &clusterVertexShaderCode,
+                               const std::string &baseFragmentShaderCode);
+    void initVbo() const;
+    void initVao();
 
     GLFWwindow* window_;
     bool initialized_ = false;
+    bool ready_ = false;
 
-    // OpenGL resources
-    GLuint vao_, vbo_, shader_program_;
+    // Visual info
+    std::array<float, 16> modelMatrix_;
+    std::array<float, 16> viewMatrix_;
+    std::array<float, 16> projectionMatrix_;
+    std::array<float, MAX_CLUSTERS*3> clusterColors_;
+    GLuint uModelMatrix_;
+    GLuint uViewMatrix_;
+    GLuint uProjectionMatrix_;
+    GLuint uClusterColors_;
+    void initializeModelMatrix();
+    void initializeViewMatrix();
+    void initializeProjectionMatrix(float centerX, float centerY, float zoom, int width, int height);
+    void initializeClusterColors();
+
+
+    // Shader info
+    GLuint pointsProgram_ = 0;
+    GLuint clustersProgram_ = 0;
 
     // CUDA interop
-    cudaGraphicsResource* cuda_resource_ = nullptr;
-    void* cuda_mapped_ptr_ = nullptr;
-    bool buffer_mapped_ = false;
+    GLuint pointsVao_;
+    GLuint pointsVbo_;
+    GLuint clustersVao_;
+    GLuint clustersVbo_;
+    GLuint membershipVbo_;
+    bool pointsInitialized_ = false;
+    bool membershipInitialized_ = false;
+    bool clustersInitialized_ = false;
 
     // Rendering state
-    size_t element_count_ = 0;
     int width_, height_;
 };
 
