@@ -18,11 +18,17 @@ private:
     void convertPointsToSoA(const double* d_points, double* d_pointsSoA) const;
 
     int getMembershipChanges(int* d_oldMembership, const int* d_membership) const;
-    int recursiveReduceMembershipChanges(int currentLength, int* d_input) const;
+    int reduceMembershipChanges() const;
+    //int recursiveReduceMembershipChanges(int currentLength, int* d_input) const;
 
     void updateClusters(const double* d_points, double* d_clusters, const int* d_membership) const;
-    void recursiveReduceClusterSum(int clusterId, int currentLength, double* result, double* d_input) const;
-    void recursiveReduceClusterCount(int clusterId, int currentLength, double* clusterCount, double* d_input) const;
+    void reduceClusterSums(const double* d_points, const int* d_membership, double* d_clusterSums) const;
+    void reduceClusterCount(const double* d_points, const int* d_membership, double* d_clusterCount) const;
+    //void recursiveReduceClusterSum(int clusterId, int currentLength, double* result, double* d_input) const;
+    //void recursiveReduceClusterCount(int clusterId, int currentLength, double* clusterCount, double* d_input) const;
+
+    void printCurrentState(const double *d_points, const int *d_membership, const double *d_clusters) const;
+    void printClusterMetadata(const double *d_clusterSums, const double *d_clusterCount) const;
 };
 
 #endif //SUMCLUSTERSIMPL_HPP

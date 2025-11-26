@@ -23,11 +23,9 @@ __global__ void membershipChanges(
     );
 
 __global__ void countMembershipChanges(
-    int N,
-    int k,
-    int n,
-    int* d_membershipChangesMarked,
-    int* d_blockResults
+    int size,
+    int* d_input,
+    int* d_output
     );
 
 __global__ void sumPointsInitial(
@@ -59,7 +57,7 @@ __global__ void countPointsInitial(
     );
 
 __global__ void updateClusterCentroid(
-    int clusterId,
+    int k,
     int n,
     double* d_cluster,
     const double* clusterSums,
