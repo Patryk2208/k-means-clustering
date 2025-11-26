@@ -132,3 +132,8 @@ set_tests_properties(Display_3d_small_cpu_test
         PROPERTIES
         ENVIRONMENT "__NV_PRIME_RENDER_OFFLOAD=1;__GLX_VENDOR_LIBRARY_NAME=nvidia;__VK_LAYER_NV_optimus=NVIDIA_only"
 )
+
+add_test(NAME Correctness_test_gpu_sum
+        COMMAND KMeans bin gpu2 ../tests/KMeans_files/points_5mln_4d_5c.dat ../tests/correctness_test_gpu_sum_results.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)

@@ -66,7 +66,9 @@ void SumClustersImpl::run() const {
             }
 
             updateClusters(d_pointsSoA.get(), d_clusters.get(), d_membership.get());
-            ///works for one-block data, todo maybe O(N*k*n) memory
+            ///works todo maybe O(N*k*n) memory
+            counter++;
+            printf("iteration %d\n", counter);
         }
 
 
@@ -178,7 +180,7 @@ void SumClustersImpl::updateClusters(const double *d_points, double *d_clusters,
     CUDA_CHECK(cudaMalloc(&d_clusterCount, k_ * sizeof(double)));
     reduceClusterCount(d_points, d_membership, d_clusterCount);
 
-    printClusterMetadata(d_clusterSums, d_clusterCount);
+    //printClusterMetadata(d_clusterSums, d_clusterCount);
 
     auto blockSize = dim3(32, 32); //assuming 1024 threads per sm
     updateClusterCentroid<<<1, blockSize>>>(k_, n_, d_clusters, d_clusterSums, d_clusterCount);
@@ -190,16 +192,16 @@ void SumClustersImpl::updateClusters(const double *d_points, double *d_clusters,
 }
 
 void SumClustersImpl::reduceClusterSums(const double *d_points, const int *d_membership, double *d_clusterSums) const {
-    auto currentLength = N_;
-    auto blockSize = dim3(256, 4);
-    auto gridSize = dim3(
-        (currentLength + blockSize.x - 1) / blockSize.x,
-        (n_ + blockSize.y - 1) / blockSize.y);
-
     double* d_pointsCopy;
     CUDA_CHECK(cudaMalloc(&d_pointsCopy, N_ * n_ * sizeof(double)));
 
     for (auto clusterId = 0; clusterId < k_; ++clusterId) {
+        auto currentLength = N_;
+        auto blockSize = dim3(256, 4);//2
+        auto gridSize = dim3(
+            (currentLength + blockSize.x - 1) / blockSize.x,
+            (n_ + blockSize.y - 1) / blockSize.y);
+
         CUDA_CHECK(cudaMemcpy(d_pointsCopy, d_points, N_ * n_ * sizeof(double), cudaMemcpyDeviceToDevice));
 
         //we want the sum buffers to be SoA
@@ -241,24 +243,25 @@ void SumClustersImpl::reduceClusterSums(const double *d_points, const int *d_mem
 
                 CUDA_CHECK(cudaFree(preReducedClusterSums));
                 CUDA_CHECK(cudaFree(reducedClusterSums));
-                continue;
+                break;
             }
             std::swap(preReducedClusterSums, reducedClusterSums);
             currentLength = static_cast<int>(gridSize.x);
             iter++;
         }
     }
+    CUDA_CHECK(cudaFree(d_pointsCopy));
 }
 
 void SumClustersImpl::reduceClusterCount(const double *d_points, const int *d_membership, double *d_clusterCount) const {
-    auto currentLength = N_;
-    auto blockSize = dim3(256);
-    auto gridSize = dim3((currentLength + blockSize.x - 1) / blockSize.x);
-
     double* d_partialPointsCopy;
     CUDA_CHECK(cudaMalloc(&d_partialPointsCopy, N_ * sizeof(double)));
 
     for (auto clusterId = 0; clusterId < k_; ++clusterId) {
+        auto currentLength = N_;
+        auto blockSize = dim3(256); //2
+        auto gridSize = dim3((currentLength + blockSize.x - 1) / blockSize.x);
+
         CUDA_CHECK(cudaMemcpy(d_partialPointsCopy, d_points, N_ * sizeof(double), cudaMemcpyDeviceToDevice));
 
         double* preReducedClusterCount = d_partialPointsCopy;
@@ -295,13 +298,14 @@ void SumClustersImpl::reduceClusterCount(const double *d_points, const int *d_me
 
                 CUDA_CHECK(cudaFree(preReducedClusterCount)); //so we dont free the pointsCopy
                 CUDA_CHECK(cudaFree(reducedClusterCount));
-                continue;
+                break;
             }
             std::swap(preReducedClusterCount, reducedClusterCount);
             currentLength = static_cast<int>(gridSize.x);
             iter++;
         }
     }
+    CUDA_CHECK(cudaFree(d_partialPointsCopy));
 }
 
 
