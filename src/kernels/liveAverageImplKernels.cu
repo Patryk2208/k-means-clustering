@@ -29,10 +29,9 @@ __global__ void calculateInitialMemberships(
     if (pointId >= N) return;
 
     //loading all dims of a point once for memory efficiency, !!!only for our n<20 requirement, change 3 30->40%mem
-    //todo SoA + maybe shared memory, better here because outside the loop
     double point[MAX_DIMENSIONS];
     for (int i = 0; i < n; ++i) {
-        point[i] = d_points[pointId * n + i];
+        point[i] = d_points[i * N + pointId];
     }
     //updating distance from all cluster centroids
     auto min_dist = DBL_MAX;
@@ -41,7 +40,7 @@ __global__ void calculateInitialMemberships(
         double dist = 0.0;
         for (int i = 0; i < n; ++i) {
             auto diff = point[i] - d_clustersShared[cluster_id * n + i];
-            dist += diff * diff;
+            dist = fma(diff, diff, dist);
         }
 
         //finding new closest cluster
@@ -93,14 +92,21 @@ __global__ void updatePoints(
     auto isThreadInBounds = pointId < N;
 
     if (isThreadInBounds) {
+        //loading all dims of a point once for memory efficiency, !!!only for our n<20 requirement, change 3 30->40%mem
+        //best memory bandwidth but slower!!!
+        /*double point[MAX_DIMENSIONS];
+        for (int i = 0; i < n; ++i) {
+            point[i] = d_points[pointId * n + i];
+        }*/
+
         //updating distance from all cluster centroids
         auto min_dist = DBL_MAX;
         int closest_cluster = -1;
         for (int cluster_id = 0; cluster_id < k; cluster_id++) {
             double dist = 0.0;
             for (int i = 0; i < n; ++i) {
-                auto diff = d_points[pointId * n + i] - d_clustersShared[cluster_id * n + i];
-                dist += diff * diff;
+                auto diff = d_points[i * N + pointId]/*point[i]*/ - d_clustersShared[cluster_id * n + i];
+                dist = fma(diff, diff, dist);
             }
 
             //finding new closest cluster
@@ -125,18 +131,22 @@ __global__ void updatePoints(
             atomicAdd_block(&d_clusterCountShared[closest_cluster], 1);
             atomicSub_block(&d_clusterCountShared[pointMembership], 1);
             for (auto i = 0; i < n; ++i) {
-                const auto val = d_points[pointId * n + i];
-                atomicAdd_block(&d_clusterSumsShared[closest_cluster * n + i], val);
-                atomicAdd_block(&d_clusterSumsShared[pointMembership * n + i], -val); //todo find atomicSub for doubles
+                const auto val = d_points[i * N + pointId];
+                atomicAdd_block(&d_clusterSumsShared[closest_cluster * n + i], val/*point[i]*/);
+                atomicAdd_block(&d_clusterSumsShared[pointMembership * n + i], -val/*point[i]*/);
             }
         }
     }
     __syncthreads();
     for (auto idx = threadIdx.x; idx < k * n; idx += blockDim.x) {
-        atomicAdd(&d_clusterSums[idx], d_clusterSumsShared[idx]);
+        if (d_clusterSumsShared[idx] != 0.0) {
+            atomicAdd(&d_clusterSums[idx], d_clusterSumsShared[idx]);
+        }
     }
     for (auto idx = threadIdx.x; idx < k; idx += blockDim.x) {
-        atomicAdd(&d_clusterCount[idx], d_clusterCountShared[idx]);
+        if (d_clusterCountShared[idx] != 0) {
+            atomicAdd(&d_clusterCount[idx], d_clusterCountShared[idx]);
+        }
     }
     if (threadIdx.x == 0) {
         atomicAdd(d_membershipChanges, *d_membershipChangesShared);
