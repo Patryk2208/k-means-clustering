@@ -12,7 +12,7 @@ class CpuImpl final : public BaseAlg {
             int threshold): BaseAlg(data, result_clusters, result_membership, maxIterations, threshold) {
     }
     ~CpuImpl() override = default;
-    void run() const override;
+    void run() override;
 private:
     void assignInitialMemberships(const double *c_points, int *c_membership, const double *c_clusters) const;
     void precomputeClusterAverages(const double *c_points, const int *c_membership,

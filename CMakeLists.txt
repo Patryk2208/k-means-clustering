@@ -62,6 +62,7 @@ add_executable(KMeans
         src/kernels/sumClustersImplKernels.cu
         src/rendering/openGLRenderer.cpp
         src/alg/baseAlg.cpp
+        src/alg/timer.cpp
 )
 
 target_include_directories(KMeans PUBLIC include)

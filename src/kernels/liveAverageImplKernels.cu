@@ -14,6 +14,15 @@ __global__ void calculateInitialMemberships(
     int *d_membership,
     const double *d_clusters
     ) {
+    extern __shared__ double sharedMemory[];
+    // Layout of shared memory:
+    // first k*n doubles: d_clusters - readonly
+    double* d_clustersShared = sharedMemory;
+    //shared memory initialization
+    for (auto idx = threadIdx.x; idx < k * n; idx += blockDim.x) {
+        d_clustersShared[idx] = d_clusters[idx];
+    }
+    __syncthreads();
     const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
     if (pointId >= N) return;
 
@@ -23,7 +32,7 @@ __global__ void calculateInitialMemberships(
     for (int cluster_id = 0; cluster_id < k; cluster_id++) {
         double dist = 0.0;
         for (int i = 0; i < n; ++i) {
-            auto diff = d_points[pointId * n + i] - d_clusters[cluster_id * n + i];
+            auto diff = d_points[i * N + pointId] - d_clustersShared[cluster_id * n + i];//todo SoA
             dist += diff * diff;
         }
 
@@ -48,43 +57,80 @@ __global__ void updatePoints(
     double *d_clusterSums,
     int *d_clusterCount
     ) {
+    extern __shared__ double sharedMemory[];
+    // Layout of shared memory:
+    // first k*n doubles: d_clusters - readonly
+    // next k*n doubles: d_clusterSums - helper for faster atomic writes
+    // next k ints: d_clusterCount - helper for faster atomic writes
+    // next int for d_membershipChanges - helper for faster atomic writes
+    double* d_clustersShared = sharedMemory;
+    double* d_clusterSumsShared = sharedMemory + k * n;
+    int* d_clusterCountShared = (int*)(sharedMemory + 2 * (k * n));
+    int* d_membershipChangesShared = ((int*)(sharedMemory + 2 * (k * n))) + k;
+    //shared memory initialization
+    for (auto idx = threadIdx.x; idx < k * n; idx += blockDim.x) {
+        d_clustersShared[idx] = d_clusters[idx];
+    }
+    for (auto idx = threadIdx.x; idx < k * n; idx += blockDim.x) {
+        d_clusterSumsShared[idx] = 0.0;
+    }
+    for (auto idx = threadIdx.x; idx < k; idx += blockDim.x) {
+        d_clusterCountShared[idx] = 0.0;
+    }
+    if (threadIdx.x == 0) {
+        *d_membershipChangesShared = 0;
+    }
+    __syncthreads();
     const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
-    if (pointId >= N) return;
+    auto isThreadInBounds = pointId < N;
 
-    //updating distance from all cluster centroids
-    auto min_dist = DBL_MAX;
-    int closest_cluster = -1;
-    for (int cluster_id = 0; cluster_id < k; cluster_id++) {
-        double dist = 0.0;
-        for (int i = 0; i < n; ++i) {
-            auto diff = d_points[pointId * n + i] - d_clusters[cluster_id * n + i];
-            dist += diff * diff;
+    if (isThreadInBounds) {
+        //updating distance from all cluster centroids
+        auto min_dist = DBL_MAX;
+        int closest_cluster = -1;
+        for (int cluster_id = 0; cluster_id < k; cluster_id++) {
+            double dist = 0.0;
+            for (int i = 0; i < n; ++i) {
+                auto diff = d_points[i * N + pointId] - d_clustersShared[cluster_id * n + i];//todo SoA
+                dist += diff * diff;
+            }
+
+            //finding new closest cluster
+            if (dist < min_dist) {
+                min_dist = dist;
+                closest_cluster = cluster_id;
+            }
         }
 
-        //finding new closest cluster
-        if (dist < min_dist) {
-            min_dist = dist;
-            closest_cluster = cluster_id;
+        //if point did not change clusters we finish, otherwise we do this
+        //we can do all atomics with _block option as they are in shared memory of the block
+        if (closest_cluster != d_membership[pointId]) {
+
+            //we increment changes of clusters for the stop condition
+            atomicAdd_block(d_membershipChangesShared, 1);
+
+            //since it changed clusters we add to the new cluster's sum and subtract from the old cluster's sum atomically
+            //this way we do not need to calculate the new centroid averages later
+            atomicAdd_block(&d_clusterCountShared[closest_cluster], 1);
+            atomicSub_block(&d_clusterCountShared[d_membership[pointId]], 1);
+            for (auto i = 0; i < n; ++i) {
+                const auto val = d_points[i * N + pointId];
+                atomicAdd_block(&d_clusterSumsShared[closest_cluster * n + i], val);
+                atomicAdd_block(&d_clusterSumsShared[d_membership[pointId] * n + i], -val); //todo find atomicSub for doubles
+            }
+
+            d_membership[pointId] = closest_cluster;
         }
     }
-
-    //if point did not change clusters we finish, otherwise we do this
-    if (closest_cluster != d_membership[pointId]) {
-
-        //we increment changes of clusters for the stop condition
-        atomicAdd(d_membershipChanges, 1);
-
-        //since it changed clusters we add to the new cluster's sum and subtract from the old cluster's sum atomically
-        //this way we do not need to calculate the new centroid averages later
-        atomicAdd(&d_clusterCount[closest_cluster], 1);
-        atomicSub(&d_clusterCount[d_membership[pointId]], 1);
-        for (auto i = 0; i < n; ++i) {
-            const auto val = d_points[pointId * n + i];
-            atomicAdd(&d_clusterSums[closest_cluster * n + i], val);
-            atomicAdd(&d_clusterSums[d_membership[pointId] * n + i], -val); //todo find atomicSub for doubles
-        }
-
-        d_membership[pointId] = closest_cluster;
+    __syncthreads();
+    for (auto idx = threadIdx.x; idx < k * n; idx += blockDim.x) {
+        atomicAdd(&d_clusterSums[idx], d_clusterSumsShared[idx]);
+    }
+    for (auto idx = threadIdx.x; idx < k; idx += blockDim.x) {
+        atomicAdd(&d_clusterCount[idx], d_clusterCountShared[idx]);
+    }
+    if (threadIdx.x == 0) {
+        atomicAdd(d_membershipChanges, *d_membershipChangesShared);
     }
 }
 
@@ -98,21 +144,18 @@ __global__ void updateClusters(
     double *d_clusterSums,
     const int *d_clusterCount
     ) {
-    //todo divide into n * k threads so thread per dim of a kernel not per kernel, extremely minimal optimization though
     const auto clusterId = blockIdx.x * blockDim.x + threadIdx.x;
-    if (clusterId >= k) return;
+    const auto dimId = blockIdx.y * blockDim.y + threadIdx.y;
+    if (clusterId >= k || dimId >= n) return;
 
     //thanks to the live average calculation all we need to do is just assign new centroid positions
     const auto clusterCount = d_clusterCount[clusterId];
     if (clusterCount == 0) {
-        for (auto i = 0; i < n; ++i) {
-            d_clusters[clusterId * n + i] = d_points[fallbackIndexForEmtpyClusterCase * n + i];
-            d_clusterSums[clusterId * n + i] = 0.0;
-        }
+        d_clusters[clusterId * n + dimId] = d_points[fallbackIndexForEmtpyClusterCase * n + dimId];
+        d_clusterSums[clusterId * n + dimId] = 0.0;
     }
-    for (auto i = 0; i < n; ++i) {
-        const auto newPos = d_clusterSums[clusterId * n + i] / clusterCount;
-        d_clusters[clusterId * n + i] = newPos;
+    else {
+        d_clusters[clusterId * n + dimId] = d_clusterSums[clusterId * n + dimId] / clusterCount;
     }
 }
 

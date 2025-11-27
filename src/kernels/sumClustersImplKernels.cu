@@ -61,7 +61,7 @@ __global__ void countMembershipChanges(
 
     int gap = 1;
     while (true) {
-        if (gap >= size || gap >= blockDim.x && threadIdx.x == 0) {
+        if ((gap >= size || gap >= blockDim.x) && threadIdx.x == 0) {
             d_output[blockIdx.x] = d_input[pointId];
             return;
         }
@@ -106,7 +106,7 @@ __global__ void sumPointsInitial(
     gap <<= 1;
     __syncthreads();
     while (true) {
-        if (gap >= N || gap >= blockDim.x && threadIdx.x == 0) {
+        if ((gap >= N || gap >= blockDim.x) && threadIdx.x == 0) {
             //printf("blockId=%d, dimId=%d, pointId=%d, writing %f at %d\n", blockIdx.x, dimId, threadIdx.x, d_pointsCopy[dimId * N + pointId], dimId * gridDim.x + blockIdx.x);
             d_blockResults[dimId * gridDim.x + blockIdx.x] = d_pointsCopy[dimId * N + pointId];
             return;
@@ -137,7 +137,7 @@ __global__ void reducePoints(
 
     int gap = 1;
     while (true) {
-        if (gap >= N || gap >= blockDim.x && threadIdx.x == 0) {
+        if ((gap >= N || gap >= blockDim.x) && threadIdx.x == 0) {
             //printf("dimId = %d, pointId = %d, writing %f at %d\n", dimId, threadIdx.x, d_input[dimId * N + pointId], dimId * gridDim.x + blockIdx.x);
             d_blockResults[dimId * gridDim.x + blockIdx.x] = d_input[dimId * N + pointId];
             return;
@@ -186,7 +186,7 @@ __global__ void countPointsInitial(
     gap <<= 1;
     __syncthreads();
     while (true) {
-        if (gap >= N || gap >= blockDim.x && threadIdx.x == 0) {
+        if ((gap >= N || gap >= blockDim.x) && threadIdx.x == 0) {
             //printf("dimId = %d, pointId = %d, writing %f at %d\n", dimId, threadIdx.x, d_pointsCopy[dimId * N + pointId], dimId * gridDim.x + blockIdx.x);
             d_blockResults[dimId * gridDim.x + blockIdx.x] = d_pointsCopy[dimId * N + pointId];
             return;

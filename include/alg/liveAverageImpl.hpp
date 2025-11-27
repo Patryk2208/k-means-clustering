@@ -15,7 +15,7 @@ public:
 
     ~LiveAverageImpl() override = default;
 
-    void run() const override;
+    void run() override;
 private:
     void assignInitialMemberships(const double* d_points, int* d_membership, const double* d_clusters) const;
     void computeClusterSumsAndCount(const double *d_points, const int *d_membership, const double* d_clusters,//temp

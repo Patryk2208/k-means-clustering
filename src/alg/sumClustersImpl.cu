@@ -10,11 +10,13 @@
 
 #include "macros.cuh"
 #include "app/logger.hpp"
+#include "alg/common.hpp"
 
 #define MAX_ITER 100
 
-void SumClustersImpl::run() const {
+void SumClustersImpl::run() {
     try {
+        fullTime_.start();
         //host variables init
         //c_points, c_clusters and c_membership already initialized
         for (int i = 0; i < k_; ++i) {
@@ -41,11 +43,13 @@ void SumClustersImpl::run() const {
         auto pointsUpdateGridSize = (N_ + pointsUpdateBlockSize - 1) / pointsUpdateBlockSize;
 
         //main kernel computations
-        //conversion of d_points from SoA to AoS
-        convertPointsToSoA(d_points.get(), d_pointsSoA.get());
+        //conversion of d_points from AoS to SoA
+        convertPointsToSoA(N_, n_, d_points.get(), d_pointsSoA.get());
         auto d_oldMembership = CudaResource<int>(N_);
         CUDA_CHECK(cudaMemset(d_membership.get(), 1, N_ * sizeof(int))); //sets each byte to 0x01,
         //so each int becomes some big value 0x01010101, which is surely different than any cluster number
+
+        float time;
 
         //main loop
         auto counter = 0;
@@ -54,18 +58,27 @@ void SumClustersImpl::run() const {
             CUDA_CHECK(
                 cudaMemcpy(d_oldMembership.get(), d_membership.get(), N_ * sizeof(int), cudaMemcpyDeviceToDevice));
 
+            timer_.start();
             //simple point update takes points in AoS because it seems faster
             updatePoints<<<pointsUpdateGridSize, pointsUpdateBlockSize>>>(
                 N_, k_, n_, d_points.get(), d_clusters.get(), d_membership.get());
             KERNEL_CHECK();
             CUDA_CHECK(cudaDeviceSynchronize());
+            timer_.stop();
+            time = timer_.elapsedTime();
+            std::cout << "update points time " << time << " msec" << std::endl;
+
 
             auto c_membershipChanges = getMembershipChanges(d_oldMembership.get(), d_membership.get());
             if (counter >= maxIterations_ || c_membershipChanges <= membershipChangesThreshold_) {
                 break;
             }
 
+            timer_.start();
             updateClusters(d_pointsSoA.get(), d_clusters.get(), d_membership.get());
+            timer_.stop();
+            time = timer_.elapsedTime();
+            std::cout << "update clusters time " << time << " msec" << std::endl;
             ///works todo maybe O(N*k*n) memory
             counter++;
             printf("iteration %d\n", counter);
@@ -75,37 +88,13 @@ void SumClustersImpl::run() const {
         //results
         CUDA_CHECK(cudaMemcpy(c_clusters_, d_clusters.get(), n_ * k_ * sizeof(double), cudaMemcpyDeviceToHost));
         CUDA_CHECK(cudaMemcpy(c_membership_, d_membership.get(), N_ * sizeof(int), cudaMemcpyDeviceToHost));
+        fullTime_.stop();
+        Logger::debug("entire algorithm part elapsed: " + std::to_string(fullTime_.elapsedTime()) + "milliseconds");
     }
     catch (CudaException& e) {
         Logger::error(e.what());
         throw;
     }
-}
-
-struct aos_to_soa_converter {
-    int N;
-    int n;
-    const double* points_aos;
-    double* points_soa;
-
-    aos_to_soa_converter(int N, int n, const double *points_aos, double *points_soa): N(N), n(n),
-        points_aos(points_aos), points_soa(points_soa) {
-    }
-
-    __host__ __device__ void operator()(int pointId) const {
-        for (int dim = 0; dim < n; ++dim) {
-            points_soa[dim * N + pointId] = points_aos[pointId * n + dim];
-        }
-    }
-};
-
-void SumClustersImpl::convertPointsToSoA(const double *d_points, double *d_pointsSoA) const {
-    thrust::for_each(
-        thrust::device,
-        thrust::make_counting_iterator(0),
-        thrust::make_counting_iterator(N_),
-        aos_to_soa_converter(N_, n_, d_points, d_pointsSoA)
-    );
 }
 
 int SumClustersImpl::getMembershipChanges(int *d_oldMembership, const int *d_membership) const {
@@ -307,85 +296,6 @@ void SumClustersImpl::reduceClusterCount(const double *d_points, const int *d_me
     }
     CUDA_CHECK(cudaFree(d_partialPointsCopy));
 }
-
-
-/*
-void SumClustersImpl::updateClusters(const double *d_points, double *d_clusters, const int *d_membership) const {
-    auto d_pointsCopy = CudaResource<double>(N_ * n_);
-
-    auto reducePointsInitialBlockSize = dim3(256, 4);
-    auto reducePointsInitialGridSize = dim3(
-        (N_ + reducePointsInitialBlockSize.x - 1) / reducePointsInitialBlockSize.x,
-        (n_ + reducePointsInitialBlockSize.y - 1) / reducePointsInitialBlockSize.y);
-
-    auto d_initialSumResults = CudaResource<double>(reducePointsInitialGridSize.x * reducePointsInitialGridSize.y);
-    auto clusterSum = CudaResource<double>(n_);
-    auto d_initialCountResults = CudaResource<double>(reducePointsInitialGridSize.x * reducePointsInitialGridSize.y);
-    auto clusterCount = CudaResource<double>(1);
-
-    for (auto clusterId = 0; clusterId < k_; ++clusterId) {
-        //sum finding
-        CUDA_CHECK(cudaMemcpy(d_pointsCopy.get(), d_points, N_ * n_ * sizeof(double), cudaMemcpyDeviceToDevice));
-        sumPointsInitial<<<reducePointsInitialGridSize, reducePointsInitialBlockSize>>>(
-            N_, k_, n_, clusterId, d_membership, d_pointsCopy.get(), d_initialSumResults.get());
-        KERNEL_CHECK();
-        CUDA_CHECK(cudaDeviceSynchronize());
-        recursiveReduceClusterSum(
-            clusterId, static_cast<int>(reducePointsInitialGridSize.x), clusterSum.get(),
-            d_initialSumResults.get());
-
-        //count finding
-        CUDA_CHECK(cudaMemcpy(d_pointsCopy.get(), d_points, N_ * n_ * sizeof(double), cudaMemcpyDeviceToDevice));
-        countPointsInitial<<<reducePointsInitialGridSize, reducePointsInitialBlockSize>>>(
-            N_, k_, n_, clusterId, d_membership, d_pointsCopy.get(), d_initialCountResults.get());
-        KERNEL_CHECK();
-        CUDA_CHECK(cudaDeviceSynchronize());
-        recursiveReduceClusterCount(clusterId, static_cast<int>(reducePointsInitialGridSize.x), clusterCount.get(),
-                                                   d_initialCountResults.get());
-        updateClusterCentroid<<<1, n_>>>(clusterId, n_, d_clusters, clusterSum.get(), clusterCount.get());
-    }
-}
-
-void SumClustersImpl::recursiveReduceClusterSum(int clusterId, int currentLength, double *result,
-                                                double *d_input) const {
-    auto reducePointsBlockSize = dim3(64, 16);
-    auto reducePointsGridSize = dim3(
-        (currentLength + reducePointsBlockSize.x - 1) / reducePointsBlockSize.x,
-        (n_ + reducePointsBlockSize.y - 1) / reducePointsBlockSize.y);
-
-    auto d_output = CudaResource<double>(reducePointsGridSize.x * n_);
-
-    if (reducePointsGridSize.x < 2) {
-        reducePoints<<<reducePointsGridSize, reducePointsBlockSize>>>(N_, k_, n_, d_input, d_input);
-        KERNEL_CHECK();
-        CUDA_CHECK(cudaMemcpy(result, d_input, n_ * sizeof(double), cudaMemcpyDeviceToHost));
-    }
-    else {
-        reducePoints<<<reducePointsGridSize, reducePointsBlockSize>>>(N_, k_, n_, d_input, d_output.get());
-        recursiveReduceClusterSum(clusterId, static_cast<int>(reducePointsGridSize.x), result, d_output.get());
-    }
-}
-
-void SumClustersImpl::recursiveReduceClusterCount(int clusterId, int currentLength, double* clusterCount, double *d_input) const {
-    auto reducePointsBlockSize = dim3(256, 32);
-    auto reducePointsGridSize = dim3(
-        (currentLength + reducePointsBlockSize.x - 1) / reducePointsBlockSize.x,
-        (n_ + reducePointsBlockSize.y - 1) / reducePointsBlockSize.y);
-
-    auto d_output = CudaResource<double>(reducePointsGridSize.x);
-
-    if (reducePointsGridSize.x < 2) {
-        reducePoints<<<reducePointsGridSize, reducePointsBlockSize>>>(N_, k_, n_, d_input, d_input);
-        KERNEL_CHECK();
-        CUDA_CHECK(cudaMemcpy(clusterCount, d_input, sizeof(double), cudaMemcpyDeviceToDevice));
-    }
-    else {
-        reducePoints<<<reducePointsGridSize, reducePointsBlockSize>>>(N_, k_, n_, d_input, d_output.get());
-        recursiveReduceClusterCount(clusterId, static_cast<int>(reducePointsGridSize.x), clusterCount, d_output.get());
-    }
-}
-*/
-
 
 void SumClustersImpl::printCurrentState(const double *d_points, const int *d_membership, const double *d_clusters) const {
     auto p_p = new double[N_ * n_];

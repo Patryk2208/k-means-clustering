@@ -7,12 +7,14 @@
 #include <iostream>
 #include <limits>
 #include <random>
+#include <app/logger.hpp>
 
-void CpuImpl::run() const {
+void CpuImpl::run() {
     //host variables init
     //c_points, c_clusters and c_membership already initialized
     //c_points is N * n in AoS mode
 
+    fullTime_.start();
     auto c_membershipChanges = 0;
 
     for (int i = 0; i < N_; ++i) {
@@ -75,6 +77,8 @@ void CpuImpl::run() const {
 
     delete[] c_clusterSums;
     delete[] c_clusterCount;
+    fullTime_.stop();
+    Logger::debug("entire algorithm part elapsed: " + std::to_string(fullTime_.elapsedTime()) + "milliseconds");
 }
 
 

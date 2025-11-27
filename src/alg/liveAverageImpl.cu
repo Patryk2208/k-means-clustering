@@ -7,6 +7,7 @@
 
 #include <format>
 #include <random>
+#include <alg/common.hpp>
 
 #include "macros.cuh"
 #include "cuda_runtime.h"
@@ -18,8 +19,9 @@
 
 #include "app/logger.hpp"
 
-void LiveAverageImpl::run() const {
+void LiveAverageImpl::run() {
     try {
+        fullTime_.start();
         //host variables init
         //c_points, c_clusters and c_membership already initialized
         //c_points is in AoS mode
@@ -36,6 +38,7 @@ void LiveAverageImpl::run() const {
         //auto d_points = CudaResource<double>(N_ * n_); //AoS
         auto d_points = requestPointsAllocation(N_ * n_); //AoS
         //auto d_clusters = CudaResource<double>(k_ * n_); //AoS
+        auto d_pointsSoA = CudaResource<double>(N_ * n_); //SoA
         auto d_clusters = requestClusterAllocation(k_ * n_);
         //auto d_membership = CudaResource<int>(N_);
         auto d_membership = requestMembershipAllocation(N_);
@@ -53,12 +56,21 @@ void LiveAverageImpl::run() const {
 
         requestNextRender(d_points, d_clusters, d_membership);
 
+        float time;
+
         //main kernel computations
+        //conversion of d_points from AoS to SoA
+        convertPointsToSoA(N_, n_, d_points.get(), d_pointsSoA.get());
         auto counter = 0;
+
+        timer_.start();
         // initial reduction of clusterSums and clusterCount
-        assignInitialMemberships(d_points.get(), d_membership.get(), d_clusters.get());
+        assignInitialMemberships(d_pointsSoA.get(), d_membership.get(), d_clusters.get());
         computeClusterSumsAndCount(d_points.get(), d_membership.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
         clusterUpdate(d_points.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
+        timer_.stop();
+        time = timer_.elapsedTime();
+        std::cout << "initial sum time " << time << " msec" << std::endl;
         printf("iteration %d\n", counter);
 
         requestNextRender(d_points, d_clusters, d_membership);
@@ -66,12 +78,20 @@ void LiveAverageImpl::run() const {
         //main loop
         while (true) {
             CUDA_CHECK(cudaMemset(d_membershipChanges.get(), 0, sizeof(int)));
-            *c_membershipChanges = pointUpdate(d_membershipChanges.get(), d_points.get(), d_membership.get(),
-                d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
+            timer_.start();
+            *c_membershipChanges = pointUpdate(d_membershipChanges.get(), d_pointsSoA.get(), d_membership.get(),
+            d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
+            timer_.stop();
+            time = timer_.elapsedTime();
+            std::cout << "point update time " << time << " msec" << std::endl;
             if (counter >= maxIterations_ || *c_membershipChanges <= membershipChangesThreshold_) {
                 break;
             }
+            timer_.start();
             clusterUpdate(d_points.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
+            timer_.stop();
+            time = timer_.elapsedTime();
+            std::cout << "cluster update time " << time << " msec" << std::endl;
             counter++;
             printf("iteration %d\n", counter);
             requestNextRender(d_points, d_clusters, d_membership);
@@ -80,6 +100,8 @@ void LiveAverageImpl::run() const {
         //results
         CUDA_CHECK(cudaMemcpy(c_clusters_, d_clusters.get(), n_ * k_ * sizeof(double), cudaMemcpyDeviceToHost));
         CUDA_CHECK(cudaMemcpy(c_membership_, d_membership.get(), N_ * sizeof(int), cudaMemcpyDeviceToHost));
+        fullTime_.stop();
+        Logger::debug("entire algorithm part elapsed: " + std::to_string(fullTime_.elapsedTime()) + "milliseconds");
     }
     catch (CudaException& e) {
         Logger::error(e.what());
@@ -87,46 +109,13 @@ void LiveAverageImpl::run() const {
     }
 }
 
-struct aos_to_soa_converter {
-    int N;
-    int n;
-    const double* points_aos;
-    double* points_soa;
-
-    __host__ __device__
-    aos_to_soa_converter(int N, int n, const double *points_aos, double *points_soa): N(N), n(n),
-        points_aos(points_aos), points_soa(points_soa) {}
-
-    __host__ __device__ void operator()(int pointId) const {
-        for (int dim = 0; dim < n; ++dim) {
-            points_soa[dim * N + pointId] = points_aos[pointId * n + dim];
-        }
-    }
-};
-
-struct soa_to_aos_converter {
-    int N;
-    int n;
-    const double* points_soa;
-    double* points_aos;
-
-    __host__ __device__
-    soa_to_aos_converter(int N, int n, const double *points_soa, double *points_aos): N(N), n(n),
-        points_soa(points_soa), points_aos(points_aos) {}
-
-    __host__ __device__ void operator()(int pointId) const {
-        for (int dim = 0; dim < n; ++dim) {
-            points_aos[pointId * n + dim] = points_soa[dim * N + pointId];
-        }
-    }
-};
-
 void LiveAverageImpl::assignInitialMemberships(const double *d_points, int *d_membership, const double *d_clusters) const {
 
     auto initialMembershipBlockSize = dim3(256);
     auto initialMembershipGridSize = dim3((N_ + initialMembershipBlockSize.x - 1) / initialMembershipBlockSize.x);
+    auto sharedMemorySize = k_ * n_ * sizeof(double);
 
-    calculateInitialMemberships<<<initialMembershipGridSize, initialMembershipBlockSize>>>(
+    calculateInitialMemberships<<<initialMembershipGridSize, initialMembershipBlockSize, sharedMemorySize>>>(
         N_, k_, n_, d_points, d_membership, d_clusters);
     KERNEL_CHECK();
     CUDA_CHECK(cudaDeviceSynchronize());
@@ -192,8 +181,9 @@ int LiveAverageImpl::pointUpdate(int *d_membershipChanges, const double *d_point
     //N threads for point update, so
     auto pointsUpdateBlockSize = dim3(256);
     auto pointsUpdateGridSize = dim3((N_ + pointsUpdateBlockSize.x - 1) / pointsUpdateBlockSize.x);
+    auto sharedMemorySize = k_ * n_ * sizeof(double) + k_ * n_ * sizeof(double) + k_ * sizeof(int) + sizeof(int);
 
-    updatePoints<<<pointsUpdateGridSize, pointsUpdateBlockSize>>>(
+    updatePoints<<<pointsUpdateGridSize, pointsUpdateBlockSize, sharedMemorySize>>>(
                 N_, k_, n_, d_membershipChanges, d_points, d_clusters, d_membership, d_clusterSums, d_clusterCount);
     KERNEL_CHECK();
     auto res = 0;
@@ -204,8 +194,9 @@ int LiveAverageImpl::pointUpdate(int *d_membershipChanges, const double *d_point
 
 void LiveAverageImpl::clusterUpdate(const double *d_points, double *d_clusters, double *d_clusterSums, const int *d_clusterCount) const {
     //k threads for cluster update
-    auto clustersUpdateBlockSize = dim3(32);
-    auto clustersUpdateGridSize = dim3((k_ + clustersUpdateBlockSize.x - 1) / clustersUpdateBlockSize.x);
+    auto clustersUpdateBlockSize = dim3(32, 32);
+    auto clustersUpdateGridSize = dim3((k_ + clustersUpdateBlockSize.x - 1) / clustersUpdateBlockSize.x,
+                                       (n_ + clustersUpdateBlockSize.y - 1) / clustersUpdateBlockSize.y);
 
     auto gen = std::default_random_engine(std::random_device{}());
     auto fallbackIndexForEmtpyClusterCase = std::uniform_int_distribution(0, N_)(gen);

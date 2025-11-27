@@ -5,7 +5,7 @@
 #ifndef BASEALG_HPP
 #define BASEALG_HPP
 #include <macros.cuh>
-#include <vector>
+#include "alg/timer.hpp"
 #include <rendering/openGLRenderer.hpp>
 
 #include "types.hpp"
@@ -22,13 +22,15 @@ protected:
     int* c_membership_;
 
     BaseRenderer* renderer_ = nullptr;
+    Timer timer_ = Timer();
+    Timer fullTime_ = Timer();
 public:
     BaseAlg(const AlgData &data, double *result_clusters, int *result_membership, int maxIterations,
     int threshold) : membershipChangesThreshold_(threshold), maxIterations_(maxIterations), N_(data.N_), n_(data.n_),
                      k_(data.k_), c_points_(data.points_), c_clusters_(result_clusters),
                      c_membership_(result_membership) {}
     virtual ~BaseAlg() = default;
-    virtual void run() const = 0;
+    virtual void run() = 0;
     //rendering interface
     void setRenderer(BaseRenderer* renderer);
     void deleteRenderer();
