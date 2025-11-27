@@ -41,6 +41,7 @@ void SumClustersImpl::run() {
         //N threads for point update, so
         auto pointsUpdateBlockSize = 256;
         auto pointsUpdateGridSize = (N_ + pointsUpdateBlockSize - 1) / pointsUpdateBlockSize;
+        auto pointsUpdateSharedMemorySize = k_ * n_ * sizeof(double);
 
         //main kernel computations
         //conversion of d_points from AoS to SoA
@@ -60,8 +61,8 @@ void SumClustersImpl::run() {
 
             timer_.start();
             //simple point update takes points in AoS because it seems faster
-            updatePoints<<<pointsUpdateGridSize, pointsUpdateBlockSize>>>(
-                N_, k_, n_, d_points.get(), d_clusters.get(), d_membership.get());
+            updatePoints<<<pointsUpdateGridSize, pointsUpdateBlockSize, pointsUpdateSharedMemorySize>>>(
+                N_, k_, n_, d_pointsSoA.get(), d_clusters.get(), d_membership.get());
             KERNEL_CHECK();
             CUDA_CHECK(cudaDeviceSynchronize());
             timer_.stop();
@@ -135,31 +136,6 @@ int SumClustersImpl::getMembershipChanges(int *d_oldMembership, const int *d_mem
     }
 }
 
-/*
-int SumClustersImpl::recursiveReduceMembershipChanges(int currentLength, int *d_input) const {
-    auto reduceMembershipChangesBlockSize = 256;
-    auto reduceMembershipChangesGridSize = (currentLength + reduceMembershipChangesBlockSize - 1) / reduceMembershipChangesBlockSize;
-
-    auto d_output = CudaResource<int>(reduceMembershipChangesGridSize);
-
-    int res;
-    if (reduceMembershipChangesGridSize < 2) {
-        countMembershipChanges<<<reduceMembershipChangesGridSize, reduceMembershipChangesBlockSize>>>(
-            N_, k_, n_, d_input, d_output.get());
-        KERNEL_CHECK();
-        CUDA_CHECK(cudaMemcpy(&res, d_output.get(), sizeof(int), cudaMemcpyDeviceToHost));
-    }
-    else {
-        countMembershipChanges<<<reduceMembershipChangesGridSize, reduceMembershipChangesBlockSize>>>(
-            N_, k_, n_, d_input, d_output.get());
-        KERNEL_CHECK();
-        CUDA_CHECK(cudaDeviceSynchronize());
-        res = recursiveReduceMembershipChanges(reduceMembershipChangesGridSize, d_output.get());
-    }
-    return res;
-}
-*/
-
 void SumClustersImpl::updateClusters(const double *d_points, double *d_clusters, const int *d_membership) const {
     double* d_clusterSums; //sum of each dimension in AoS
     CUDA_CHECK(cudaMalloc(&d_clusterSums, k_ * n_ * sizeof(double)));
@@ -190,6 +166,7 @@ void SumClustersImpl::reduceClusterSums(const double *d_points, const int *d_mem
         auto gridSize = dim3(
             (currentLength + blockSize.x - 1) / blockSize.x,
             (n_ + blockSize.y - 1) / blockSize.y);
+        auto sharedMemorySize = blockSize.x * blockSize.y * sizeof(double);
 
         CUDA_CHECK(cudaMemcpy(d_pointsCopy, d_points, N_ * n_ * sizeof(double), cudaMemcpyDeviceToDevice));
 
@@ -197,32 +174,22 @@ void SumClustersImpl::reduceClusterSums(const double *d_points, const int *d_mem
         double* preReducedClusterSums = d_pointsCopy;
         double* reducedClusterSums;
         CUDA_CHECK(cudaMalloc(&reducedClusterSums, gridSize.x * n_ * sizeof(double)));
-
-        //initial reduce
-        sumPointsInitial<<<gridSize, blockSize>>>(N_, k_, n_, clusterId, d_membership, preReducedClusterSums, reducedClusterSums);
+        preparePointsForSumReduction<<<gridSize, blockSize>>>(N_, k_, n_, clusterId, d_membership, preReducedClusterSums);
         KERNEL_CHECK();
         CUDA_CHECK(cudaDeviceSynchronize());
-        if (gridSize.x <= 1) {
-            //now SoA reducedClusterSums is reduced to length 1 so we have n_ elements, so all clusterId's dims,
-            //so we can copy one cluster to clusterSums making it AoS
-            CUDA_CHECK(
-                cudaMemcpy(d_clusterSums + clusterId * n_, reducedClusterSums, n_ * sizeof(double),
-                    cudaMemcpyDeviceToDevice));
-            CUDA_CHECK(cudaFree(reducedClusterSums));
-            continue;
-        }
-        CUDA_CHECK(cudaMalloc(&preReducedClusterSums, gridSize.x * n_ * sizeof(double)));
-        std::swap(preReducedClusterSums, reducedClusterSums);
-        currentLength = static_cast<int>(gridSize.x);
 
         auto iter = 0;
         while (true || iter == MAX_ITER) {
             gridSize = dim3(
                 (currentLength + blockSize.x - 1) / blockSize.x,
                 (n_ + blockSize.y - 1) / blockSize.y);
-            reducePoints<<<gridSize, blockSize>>>(currentLength, k_, n_, preReducedClusterSums, reducedClusterSums);
+            reducePoints<<<gridSize, blockSize, sharedMemorySize>>>(currentLength, k_, n_, preReducedClusterSums,
+                                                                    reducedClusterSums);
             KERNEL_CHECK();
             CUDA_CHECK(cudaDeviceSynchronize());
+            if (iter == 0) {
+                CUDA_CHECK(cudaMalloc(&preReducedClusterSums, gridSize.x * n_ * sizeof(double)));
+            }
             if (gridSize.x <= 1) {
                 //now SoA reducedClusterSums is reduced to length 1 so we have n_ elements, so all clusterId's dims,
                 //so we can copy one cluster to clusterSums making it AoS
@@ -250,42 +217,34 @@ void SumClustersImpl::reduceClusterCount(const double *d_points, const int *d_me
         auto currentLength = N_;
         auto blockSize = dim3(256); //2
         auto gridSize = dim3((currentLength + blockSize.x - 1) / blockSize.x);
+        auto sharedMemorySize = blockSize.x * blockSize.y * sizeof(double);
 
         CUDA_CHECK(cudaMemcpy(d_partialPointsCopy, d_points, N_ * sizeof(double), cudaMemcpyDeviceToDevice));
 
         double* preReducedClusterCount = d_partialPointsCopy;
         double* reducedClusterCount;
         CUDA_CHECK(cudaMalloc(&reducedClusterCount, gridSize.x * sizeof(double)));
-
-        //initial reduce
-        countPointsInitial<<<gridSize, blockSize>>>(N_, k_, n_, clusterId, d_membership, preReducedClusterCount, reducedClusterCount);
+        preparePointsForCountReduction<<<gridSize, blockSize>>>(N_, k_, n_, clusterId, d_membership, preReducedClusterCount);
         KERNEL_CHECK();
         CUDA_CHECK(cudaDeviceSynchronize());
-        if (gridSize.x <= 1) {
-            //now SoA reducedClusterCount is reduced to length 1 so we have the count of clusterId's
-            CUDA_CHECK(
-                cudaMemcpy(d_clusterCount + clusterId, reducedClusterCount, sizeof(double), cudaMemcpyDeviceToDevice
-                ));
-            CUDA_CHECK(cudaFree(reducedClusterCount));
-            continue;
-        }
-        CUDA_CHECK(cudaMalloc(&preReducedClusterCount, gridSize.x * sizeof(double)));
-        std::swap(preReducedClusterCount, reducedClusterCount);
-        currentLength = static_cast<int>(gridSize.x);
 
         auto iter = 0;
         while (true) {
             gridSize = dim3((currentLength + blockSize.x - 1) / blockSize.x);
-            reducePoints<<<gridSize, blockSize>>>(currentLength, k_, n_, preReducedClusterCount, reducedClusterCount);
+            reducePoints<<<gridSize, blockSize, sharedMemorySize>>>(currentLength, k_, n_, preReducedClusterCount,
+                                                                    reducedClusterCount);
             KERNEL_CHECK();
             CUDA_CHECK(cudaDeviceSynchronize());
+            if (iter == 0) {
+                CUDA_CHECK(cudaMalloc(&preReducedClusterCount, gridSize.x * sizeof(double)));
+            }
             if (gridSize.x <= 1) {
                 //now SoA reducedClusterCount is reduced to length 1 so we have the count of clusterId's
                 CUDA_CHECK(
                     cudaMemcpy(d_clusterCount + clusterId, reducedClusterCount, sizeof(double), cudaMemcpyDeviceToDevice
                     ));
 
-                CUDA_CHECK(cudaFree(preReducedClusterCount)); //so we dont free the pointsCopy
+                CUDA_CHECK(cudaFree(preReducedClusterCount));
                 CUDA_CHECK(cudaFree(reducedClusterCount));
                 break;
             }

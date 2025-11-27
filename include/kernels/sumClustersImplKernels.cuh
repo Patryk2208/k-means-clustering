@@ -28,16 +28,17 @@ __global__ void countMembershipChanges(
     int* d_output
     );
 
-__global__ void sumPointsInitial(
+//simplified in place just zeroing wrong clusters
+__global__ void preparePointsForSumReduction(
     int N,
     int k,
     int n,
     int clusterId,
     const int* d_membership,
-    double* d_pointsCopy,
-    double* d_blockResults
+    double* d_pointsCopy
     );
 
+//todo make template
 __global__ void reducePoints(
     int N,
     int k,
@@ -46,14 +47,14 @@ __global__ void reducePoints(
     double* d_blockResults
     );
 
-__global__ void countPointsInitial(
+//simplified in place just zeroing wrong clusters and one-ing right ones
+__global__ void preparePointsForCountReduction(
     int N,
     int k,
     int n,
     int clusterId,
     const int* d_membership,
-    double* d_pointsCopy,
-    double* d_blockResults
+    double* d_pointsCopy
     );
 
 __global__ void updateClusterCentroid(
