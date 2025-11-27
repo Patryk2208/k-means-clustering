@@ -60,12 +60,12 @@ void LiveAverageImpl::run() {
 
         //main kernel computations
         //conversion of d_points from AoS to SoA
-        convertPointsToSoA(N_, n_, d_points.get(), d_pointsSoA.get());
+        //convertPointsToSoA(N_, n_, d_points.get(), d_pointsSoA.get());
         auto counter = 0;
 
         timer_.start();
         // initial reduction of clusterSums and clusterCount
-        assignInitialMemberships(d_pointsSoA.get(), d_membership.get(), d_clusters.get());
+        assignInitialMemberships(d_points.get(), d_membership.get(), d_clusters.get());
         computeClusterSumsAndCount(d_points.get(), d_membership.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
         clusterUpdate(d_points.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
         timer_.stop();
@@ -76,10 +76,10 @@ void LiveAverageImpl::run() {
         requestNextRender(d_points, d_clusters, d_membership);
 
         //main loop
-        while (true) {
+        while (true && counter < 5) { //for testing
             CUDA_CHECK(cudaMemset(d_membershipChanges.get(), 0, sizeof(int)));
             timer_.start();
-            *c_membershipChanges = pointUpdate(d_membershipChanges.get(), d_pointsSoA.get(), d_membership.get(),
+            *c_membershipChanges = pointUpdate(d_membershipChanges.get(), d_points.get(), d_membership.get(),
             d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
             timer_.stop();
             time = timer_.elapsedTime();

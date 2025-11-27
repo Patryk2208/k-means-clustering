@@ -3,6 +3,8 @@
 //
 
 #include "kernels/liveAverageImplKernels.cuh"
+
+#include <types.hpp>
 #include <cuda/std/atomic>
 #include <cuda/std/cfloat>
 
@@ -26,13 +28,19 @@ __global__ void calculateInitialMemberships(
     const auto pointId = blockIdx.x * blockDim.x + threadIdx.x;
     if (pointId >= N) return;
 
+    //loading all dims of a point once for memory efficiency, !!!only for our n<20 requirement, change 3 30->40%mem
+    //todo SoA + maybe shared memory, better here because outside the loop
+    double point[MAX_DIMENSIONS];
+    for (int i = 0; i < n; ++i) {
+        point[i] = d_points[pointId * n + i];
+    }
     //updating distance from all cluster centroids
     auto min_dist = DBL_MAX;
     int closest_cluster = -1;
     for (int cluster_id = 0; cluster_id < k; cluster_id++) {
         double dist = 0.0;
         for (int i = 0; i < n; ++i) {
-            auto diff = d_points[i * N + pointId] - d_clustersShared[cluster_id * n + i];//todo SoA
+            auto diff = point[i] - d_clustersShared[cluster_id * n + i];
             dist += diff * diff;
         }
 
@@ -75,7 +83,7 @@ __global__ void updatePoints(
         d_clusterSumsShared[idx] = 0.0;
     }
     for (auto idx = threadIdx.x; idx < k; idx += blockDim.x) {
-        d_clusterCountShared[idx] = 0.0;
+        d_clusterCountShared[idx] = 0;
     }
     if (threadIdx.x == 0) {
         *d_membershipChangesShared = 0;
@@ -91,7 +99,7 @@ __global__ void updatePoints(
         for (int cluster_id = 0; cluster_id < k; cluster_id++) {
             double dist = 0.0;
             for (int i = 0; i < n; ++i) {
-                auto diff = d_points[i * N + pointId] - d_clustersShared[cluster_id * n + i];//todo SoA
+                auto diff = d_points[pointId * n + i] - d_clustersShared[cluster_id * n + i];
                 dist += diff * diff;
             }
 
@@ -101,10 +109,13 @@ __global__ void updatePoints(
                 closest_cluster = cluster_id;
             }
         }
+        //change 2, only one read call to d_membership
+        const auto pointMembership = d_membership[pointId];
+        d_membership[pointId] = closest_cluster;
 
         //if point did not change clusters we finish, otherwise we do this
         //we can do all atomics with _block option as they are in shared memory of the block
-        if (closest_cluster != d_membership[pointId]) {
+        if (closest_cluster != pointMembership) {
 
             //we increment changes of clusters for the stop condition
             atomicAdd_block(d_membershipChangesShared, 1);
@@ -112,14 +123,12 @@ __global__ void updatePoints(
             //since it changed clusters we add to the new cluster's sum and subtract from the old cluster's sum atomically
             //this way we do not need to calculate the new centroid averages later
             atomicAdd_block(&d_clusterCountShared[closest_cluster], 1);
-            atomicSub_block(&d_clusterCountShared[d_membership[pointId]], 1);
+            atomicSub_block(&d_clusterCountShared[pointMembership], 1);
             for (auto i = 0; i < n; ++i) {
-                const auto val = d_points[i * N + pointId];
+                const auto val = d_points[pointId * n + i];
                 atomicAdd_block(&d_clusterSumsShared[closest_cluster * n + i], val);
-                atomicAdd_block(&d_clusterSumsShared[d_membership[pointId] * n + i], -val); //todo find atomicSub for doubles
+                atomicAdd_block(&d_clusterSumsShared[pointMembership * n + i], -val); //todo find atomicSub for doubles
             }
-
-            d_membership[pointId] = closest_cluster;
         }
     }
     __syncthreads();
@@ -157,17 +166,4 @@ __global__ void updateClusters(
     else {
         d_clusters[clusterId * n + dimId] = d_clusterSums[clusterId * n + dimId] / clusterCount;
     }
-}
-
-__global__ void determineInitialClusterAverages(
-    int N,
-    int k,
-    int n,
-    const double* d_points,
-    const double* d_clusters,
-    const int* d_membership,
-    double* d_clusterSums,
-    int* d_clusterCount
-    ) {
-
 }
