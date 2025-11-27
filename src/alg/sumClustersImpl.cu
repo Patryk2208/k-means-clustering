@@ -54,7 +54,7 @@ void SumClustersImpl::run() {
 
         //main loop
         auto counter = 0;
-        while (true) {
+        while (true && counter < 1) { //testing
             //remembering old membership for changes calculation
             CUDA_CHECK(
                 cudaMemcpy(d_oldMembership.get(), d_membership.get(), N_ * sizeof(int), cudaMemcpyDeviceToDevice));
@@ -108,14 +108,15 @@ int SumClustersImpl::getMembershipChanges(int *d_oldMembership, const int *d_mem
     //currently binary indicator of change in oldMembership
     auto currentLength = N_;
     blockSize = 256;
-    gridSize = (currentLength + blockSize - 1) / blockSize;
+    gridSize = ((currentLength + blockSize - 1) / blockSize + 1) / 2;
+    auto sharedMemorySize = blockSize * sizeof(int);
     int* preReduced = d_oldMembership;
     int* reduced;
     CUDA_CHECK(cudaMalloc(&reduced, gridSize * sizeof(int)));
     auto iter = 0;
     while (true || iter == MAX_ITER) {
-        gridSize = (currentLength + blockSize - 1) / blockSize;
-        countMembershipChanges<<<gridSize, blockSize>>>(currentLength, preReduced, reduced);
+        gridSize = ((currentLength + blockSize - 1) / blockSize + 1) / 2;
+        countMembershipChanges<<<gridSize, blockSize, sharedMemorySize>>>(currentLength, preReduced, reduced);
         KERNEL_CHECK();
         CUDA_CHECK(cudaDeviceSynchronize());
         if (iter == 0) {
@@ -181,7 +182,7 @@ void SumClustersImpl::reduceClusterSums(const double *d_points, const int *d_mem
         auto iter = 0;
         while (true || iter == MAX_ITER) {
             gridSize = dim3(
-                (currentLength + blockSize.x - 1) / blockSize.x,
+                ((currentLength + blockSize.x - 1) / blockSize.x + 1) / 2, //change 4 halfing the grid
                 (n_ + blockSize.y - 1) / blockSize.y);
             reducePoints<<<gridSize, blockSize, sharedMemorySize>>>(currentLength, k_, n_, preReducedClusterSums,
                                                                     reducedClusterSums);
@@ -230,7 +231,7 @@ void SumClustersImpl::reduceClusterCount(const double *d_points, const int *d_me
 
         auto iter = 0;
         while (true) {
-            gridSize = dim3((currentLength + blockSize.x - 1) / blockSize.x);
+            gridSize = dim3(((currentLength + blockSize.x - 1) / blockSize.x + 1) / 2); //change 4 halfing the grid
             reducePoints<<<gridSize, blockSize, sharedMemorySize>>>(currentLength, k_, n_, preReducedClusterCount,
                                                                     reducedClusterCount);
             KERNEL_CHECK();
