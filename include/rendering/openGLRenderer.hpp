@@ -7,8 +7,7 @@
 
 #include <array>
 #include <GLFW/glfw3.h>
-#include <cuda_runtime.h>
-#include <cuda_gl_interop.h>
+#include "rendering/camera.hpp"
 #include <macros.cuh>
 #include <types.hpp>
 
@@ -17,6 +16,7 @@ public:
     virtual ~BaseRenderer() {}
     virtual void startRenderer() = 0;
     virtual void changeFrame() = 0;
+    virtual void startDecoupled() = 0;
     virtual CudaResource<double> registerCudaResourcePoints(size_t size) = 0;
     virtual CudaResource<double> registerCudaResourceClusters(size_t size) = 0;
     virtual CudaResource<int> registerCudaResourceMembership(size_t size) = 0;
@@ -37,15 +37,22 @@ public:
 
     void changeFrame() override;
 
+    void startDecoupled() override;
+
     GLFWwindow* getWindow() const { return window_; }
 private:
     void initOpenGL();
     void initShaders();
     void compileAndLinkShaders(const std::string &pointVertexShaderCode, const std::string &clusterVertexShaderCode,
                                const std::string &baseFragmentShaderCode);
+    void initCamera();
+
+
     void initVbo() const;
     void initVao();
 
+    // Rendering state
+    int width_, height_;
     GLFWwindow* window_;
     bool initialized_ = false;
     bool ready_ = false;
@@ -59,9 +66,9 @@ private:
     GLuint uViewMatrix_;
     GLuint uProjectionMatrix_;
     GLuint uClusterColors_;
-    void initializeModelMatrix();
-    void initializeViewMatrix();
-    void initializeProjectionMatrix(float centerX, float centerY, float zoom);
+    void updateModelMatrix();
+    void updateViewMatrix();
+    void updateProjectionMatrix();
     void initializeClusterColors();
 
 
@@ -81,8 +88,8 @@ private:
     bool membershipInitialized_ = false;
     bool clustersInitialized_ = false;
 
-    // Rendering state
-    int width_, height_;
+    // Camera
+    Camera<Dim> camera_;
 };
 
 #endif //OPENGLRENDERER_HPP

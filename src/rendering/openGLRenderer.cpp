@@ -2,10 +2,14 @@
 // Created by patryk on 11/24/25.
 //
 
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
 #include <glad/glad.h>
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <rendering/openGLRenderer.hpp>
 #include "rendering/helpers.hpp"
 
@@ -15,9 +19,10 @@ OpenGlRenderer<Dim>::OpenGlRenderer(int width, int height, int N, int k) : width
     k_ = k;
     initOpenGL();
     initShaders();
-    initializeModelMatrix();
-    initializeViewMatrix();
-    initializeProjectionMatrix(0.0, 0.0, 1.0);
+    initCamera();
+    updateModelMatrix();
+    updateViewMatrix();
+    updateProjectionMatrix();
     initializeClusterColors();
     initialized_ = true;
 }
@@ -195,7 +200,17 @@ void OpenGlRenderer<Dim>::compileAndLinkShaders(const std::string &pointVertexSh
 }
 
 template<int Dim>
-void OpenGlRenderer<Dim>::initializeModelMatrix() {
+void OpenGlRenderer<Dim>::initCamera() {
+    camera_ = Camera<Dim>();
+    glfwSetWindowUserPointer(window_, &camera_);
+
+    glfwSetScrollCallback(window_, scrollCallback<Dim>);
+    glfwSetMouseButtonCallback(window_, mouseButtonCallback<Dim>);
+    glfwSetCursorPosCallback(window_, cursorPosCallback<Dim>);
+}
+
+template<int Dim>
+void OpenGlRenderer<Dim>::updateModelMatrix() {
     modelMatrix_ = {
         1,0,0,0,
         0,1,0,0,
@@ -204,44 +219,45 @@ void OpenGlRenderer<Dim>::initializeModelMatrix() {
     };
 }
 
-template<int Dim>
-void OpenGlRenderer<Dim>::initializeViewMatrix() {
+template<>
+void OpenGlRenderer<2>::updateViewMatrix() {
     viewMatrix_ = {
-        1,0,0,0,
-        0,1,0,0,
-        0,0,1,0,
-        0,0,0,1
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        -camera_.panX_, -camera_.panY_, 0.0f, 1.0f
     };
 }
 
 template<>
-void OpenGlRenderer<2>::initializeProjectionMatrix(float centerX, float centerY, float zoom) {
+void OpenGlRenderer<3>::updateViewMatrix() {
+    glm::vec3 cameraPos(camera_.pitch_, camera_.yaw_, camera_.radius_);
+    glm::vec3 target(camera_.centerX_, camera_.centerY_,camera_.centerZ_);
+    glm::vec3 up(0.0f, 1.0f, 0.0f);
+
+    auto view = glm::lookAt(cameraPos, target, up);
+    const float* source = glm::value_ptr(view);
+    std::memcpy(viewMatrix_.data(), source, 16 * sizeof(float));
+}
+
+template<>
+void OpenGlRenderer<2>::updateProjectionMatrix() {
     float aspect = float(width_) / float(height_);
 
-    float halfH = 1.0f / zoom;           // world units half height
+    float halfH = 1.0f / camera_.zoom2D_;           // world units half height
     float halfW = halfH * aspect;        // maintain aspect
 
-    float left   = centerX - halfW;
-    float right  = centerX + halfW;
-    float bottom = centerY - halfH;
-    float top    = centerY + halfH;
-    float near   = -1.0f;
-    float far    =  1.0f;
-
-    projectionMatrix_ = {
-        2.0f/(right-left), 0, 0, 0,
-        0, 2.0f/(top-bottom), 0, 0,
-        0, 0, -2.0f/(far-near), 0,
-        -(right+left)/(right-left),
-        -(top+bottom)/(top-bottom),
-        -(far+near)/(far-near),
-        1
-    };
+    glm::mat4 proj = glm::ortho(-halfW, halfW, -halfH, halfH, -1.0f, 1.0f);
+    const float* source = glm::value_ptr(proj);
+    std::memcpy(projectionMatrix_.data(), source, 16 * sizeof(float));
 }
 
 template<>
-void OpenGlRenderer<3>::initializeProjectionMatrix(float centerX, float centerY, float zoom) {
-
+void OpenGlRenderer<3>::updateProjectionMatrix() {
+    float aspect = float(width_) / float(height_);
+    glm::mat4 proj = glm::perspective(glm::radians(45.0f), aspect, 0.1f, 100000.0f);
+    const float* source = glm::value_ptr(proj);
+    std::memcpy(projectionMatrix_.data(), source, 16 * sizeof(float));
 }
 
 
@@ -285,11 +301,11 @@ void OpenGlRenderer<Dim>::initVao() {
     glBindVertexArray(pointsVao_);
 
     glBindBuffer(GL_ARRAY_BUFFER, pointsVbo_);
-    glVertexAttribLPointer(0, Dim, GL_DOUBLE, 0, nullptr);
+    glVertexAttribLPointer(0, Dim, GL_DOUBLE, Dim * sizeof(double), nullptr);
     glEnableVertexAttribArray(0);
 
     glBindBuffer(GL_ARRAY_BUFFER, membershipVbo_);
-    glVertexAttribIPointer(1, 1, GL_INT, 0, nullptr);
+    glVertexAttribIPointer(1, 1, GL_INT, sizeof(int), nullptr);
     glEnableVertexAttribArray(1);
 
     glBindVertexArray(0);
@@ -299,7 +315,7 @@ void OpenGlRenderer<Dim>::initVao() {
     glBindVertexArray(clustersVao_);
 
     glBindBuffer(GL_ARRAY_BUFFER, clustersVbo_);
-    glVertexAttribLPointer(0, Dim, GL_DOUBLE, 0, nullptr);
+    glVertexAttribLPointer(0, Dim, GL_DOUBLE, Dim * sizeof(double), nullptr);
     glEnableVertexAttribArray(0);
 
     glBindVertexArray(0);
@@ -350,50 +366,37 @@ void OpenGlRenderer<Dim>::changeFrame() {
     if (!initialized_ || !window_)
         return;
 
-    // 1. Handle OS-level window events
-    glfwPollEvents();
     if (glfwWindowShouldClose(window_))
         return;
 
     // 2. Prepare framebuffer
-    glViewport(0, 0, width_, height_);
+    //glViewport(0, 0, width_, height_);
     glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    std::array<float,16> identity = {
+    /*std::array<float,16> identity = {
         1,0,0,0,
         0,1,0,0,
         0,0,1,0,
         0,0,0,1
-    };
+    };*/
 
     glUseProgram(pointsProgram_);
 
-    glUniformMatrix4fv(uModelMatrix_, 1, GL_FALSE, identity.data());
-    glUniformMatrix4fv(uViewMatrix_, 1, GL_FALSE, identity.data());
-    glUniformMatrix4fv(uProjectionMatrix_, 1, GL_FALSE, identity.data());
+    glUniformMatrix4fv(uModelMatrix_, 1, GL_FALSE, modelMatrix_.data());
+    glUniformMatrix4fv(uViewMatrix_, 1, GL_FALSE, viewMatrix_.data());
+    glUniformMatrix4fv(uProjectionMatrix_, 1, GL_FALSE, projectionMatrix_.data());
     glUniform3fv(uClusterColors_, MAX_CLUSTERS, clusterColors_.data());
 
     glBindVertexArray(pointsVao_);
-    //debug
-    /*std::vector<double> points(N_ * Dim);
-    glBindBuffer(GL_ARRAY_BUFFER, pointsVbo_);
-    glGetBufferSubData(GL_ARRAY_BUFFER, 0, points.size() * sizeof(double), points.data());
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    for (size_t i = 0; i < N_; ++i) {
-        std::cout << "Point " << i << ": ";
-        for (int d = 0; d < Dim; ++d)
-            std::cout << points[i*Dim + d] << " ";
-        std::cout << "\n";
-    }*/
     glDrawArrays(GL_POINTS, 0, N_);
 
 
     glUseProgram(clustersProgram_);
 
-    glUniformMatrix4fv(uModelMatrix_, 1, GL_FALSE, identity.data());
-    glUniformMatrix4fv(uViewMatrix_, 1, GL_FALSE, identity.data());
-    glUniformMatrix4fv(uProjectionMatrix_, 1, GL_FALSE, identity.data());
+    glUniformMatrix4fv(uModelMatrix_, 1, GL_FALSE, modelMatrix_.data());
+    glUniformMatrix4fv(uViewMatrix_, 1, GL_FALSE, viewMatrix_.data());
+    glUniformMatrix4fv(uProjectionMatrix_, 1, GL_FALSE, projectionMatrix_.data());
     glUniform3fv(uClusterColors_, MAX_CLUSTERS, clusterColors_.data());
 
     glBindVertexArray(clustersVao_);
@@ -402,7 +405,58 @@ void OpenGlRenderer<Dim>::changeFrame() {
     glBindVertexArray(0);
     glUseProgram(0);
     glfwSwapBuffers(window_);
+    sleep(1);
 }
+
+template<int Dim>
+void OpenGlRenderer<Dim>::startDecoupled() {
+    glfwSwapInterval(1);
+
+    while (!glfwWindowShouldClose(window_)) {
+        glfwPollEvents();
+
+        updateModelMatrix();
+        updateViewMatrix();
+        updateProjectionMatrix();
+
+        // 2. Prepare framebuffer
+        glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        /*std::array<float,16> identity = {
+            1,0,0,0,
+            0,1,0,0,
+            0,0,1,0,
+            0,0,0,1
+        };*/
+
+        glUseProgram(pointsProgram_);
+
+        glUniformMatrix4fv(uModelMatrix_, 1, GL_FALSE, modelMatrix_.data());
+        glUniformMatrix4fv(uViewMatrix_, 1, GL_FALSE, viewMatrix_.data());
+        glUniformMatrix4fv(uProjectionMatrix_, 1, GL_FALSE, projectionMatrix_.data());
+        glUniform3fv(uClusterColors_, MAX_CLUSTERS, clusterColors_.data());
+
+        glBindVertexArray(pointsVao_);
+        glDrawArrays(GL_POINTS, 0, N_);
+
+
+        glUseProgram(clustersProgram_);
+
+        glUniformMatrix4fv(uModelMatrix_, 1, GL_FALSE, modelMatrix_.data());
+        glUniformMatrix4fv(uViewMatrix_, 1, GL_FALSE, viewMatrix_.data());
+        glUniformMatrix4fv(uProjectionMatrix_, 1, GL_FALSE, projectionMatrix_.data());
+        glUniform3fv(uClusterColors_, MAX_CLUSTERS, clusterColors_.data());
+
+        glBindVertexArray(clustersVao_);
+        glDrawArrays(GL_POINTS, 0, k_);
+
+        glBindVertexArray(0);
+        glUseProgram(0);
+        glfwSwapBuffers(window_);
+    }
+}
+
 
 
 template class OpenGlRenderer<2>;

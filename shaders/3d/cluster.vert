@@ -1,6 +1,6 @@
 #version 450 core
 
-layout(location = 0) in vec3 Point;
+layout(location = 0) in dvec3 Point;
 
 out vec3 PointColor;
 
@@ -11,7 +11,7 @@ uniform mat4 uProjection;
 
 void main() {
     gl_Position = uProjection * uView * uModel * vec4(Point, 1.0);
-    gl_PointSize = 5.0;
+    gl_PointSize = 10.0;
     PointColor = clusterColors[gl_VertexID];
 }
 

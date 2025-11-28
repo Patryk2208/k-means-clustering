@@ -79,6 +79,7 @@ void CpuImpl::run() {
     delete[] c_clusterCount;
     fullTime_.stop();
     Logger::debug("entire algorithm part elapsed: " + std::to_string(fullTime_.elapsedTime()) + "milliseconds");
+    cedeControlToVisualization(render_points, render_clusters, render_membership);
 }
 
 

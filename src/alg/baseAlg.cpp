@@ -50,4 +50,13 @@ void BaseAlg::requestNextRender(CudaResource<double>& d_points, CudaResource<dou
 }
 
 
+void BaseAlg::cedeControlToVisualization(CudaResource<double>& d_points, CudaResource<double>& d_clusters, CudaResource<int>& d_membership) const {
+    if (renderer_) {
+        d_points.unmapResource();
+        d_clusters.unmapResource();
+        d_membership.unmapResource();
+        renderer_->startDecoupled();
+    }
+}
+
 

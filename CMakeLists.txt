@@ -45,6 +45,12 @@ FetchContent_MakeAvailable(glad)
 add_library(glad_lib STATIC src/glad.c)
 target_include_directories(glad_lib PUBLIC include)
 
+FetchContent_Declare(
+        glm
+        GIT_REPOSITORY https://github.com/g-truc/glm.git
+        GIT_TAG        master
+)
+FetchContent_MakeAvailable(glm)
 
 find_package(OpenGL REQUIRED)
 find_package(glfw3 REQUIRED)
@@ -72,6 +78,7 @@ target_link_libraries(KMeans PRIVATE
         glad_lib
         OpenGL::GL
         glfw
+        glm
         CUDA::cudart
 )
 

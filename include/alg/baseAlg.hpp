@@ -36,6 +36,7 @@ public:
     void deleteRenderer();
     void startRenderer() const;
     void requestNextRender(CudaResource<double>& d_points, CudaResource<double>& d_clusters, CudaResource<int>& d_membership) const;
+    void cedeControlToVisualization(CudaResource<double>& d_points, CudaResource<double>& d_clusters, CudaResource<int>& d_membership) const;
     CudaResource<double> requestPointsAllocation(size_t data_size) const;
     CudaResource<double> requestClusterAllocation(size_t data_size) const;
     CudaResource<int> requestMembershipAllocation(size_t data_size) const;
