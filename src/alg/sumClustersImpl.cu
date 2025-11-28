@@ -16,6 +16,7 @@
 
 void SumClustersImpl::run() {
     try {
+        Logger::info("Running Sum clusters each time GPU algorithm");
         fullTime_.start();
         //host variables init
         //c_points, c_clusters and c_membership already initialized
@@ -26,16 +27,23 @@ void SumClustersImpl::run() {
         }
 
         //device variables init
-        auto d_points = CudaResource<double>(N_ * n_); //AoS
+        //auto d_points = CudaResource<double>(N_ * n_); //AoS
+        auto d_points = requestPointsAllocation(N_ * n_); //AoS
         auto d_pointsSoA = CudaResource<double>(N_ * n_); //SoA
-        auto d_clusters = CudaResource<double>(k_ * n_); //AoS
-        auto d_membership = CudaResource<int>(N_);
+        //auto d_clusters = CudaResource<double>(k_ * n_); //AoS
+        auto d_clusters = requestClusterAllocation(k_ * n_);
+        //auto d_membership = CudaResource<int>(N_);
+        auto d_membership = requestMembershipAllocation(N_);
+
+        startRenderer();
 
         
         //device variables copy
         CUDA_CHECK(cudaMemcpy(d_points.get(), c_points_, n_ * N_ * sizeof(double), cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(d_clusters.get(), c_clusters_, n_ * k_ * sizeof(double), cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(d_membership.get(), c_membership_, N_ * sizeof(int), cudaMemcpyHostToDevice));
+
+        requestNextRender(d_points, d_clusters, d_membership);
 
         //grid and block sizes
         //N threads for point update, so
@@ -54,7 +62,7 @@ void SumClustersImpl::run() {
 
         //main loop
         auto counter = 0;
-        while (true && counter < 1) { //testing
+        while (true/* && counter < 1*/) { //testing
             //remembering old membership for changes calculation
             CUDA_CHECK(
                 cudaMemcpy(d_oldMembership.get(), d_membership.get(), N_ * sizeof(int), cudaMemcpyDeviceToDevice));
@@ -67,10 +75,10 @@ void SumClustersImpl::run() {
             CUDA_CHECK(cudaDeviceSynchronize());
             timer_.stop();
             time = timer_.elapsedTime();
-            std::cout << "update points time " << time << " msec" << std::endl;
-
+            Logger::debug("point update time " + std::to_string(time) + " msec");
 
             auto c_membershipChanges = getMembershipChanges(d_oldMembership.get(), d_membership.get());
+            Logger::info("iteration " + std::to_string(counter) + ", changes: " + std::to_string(c_membershipChanges));
             if (counter >= maxIterations_ || c_membershipChanges <= membershipChangesThreshold_) {
                 break;
             }
@@ -79,10 +87,9 @@ void SumClustersImpl::run() {
             updateClusters(d_pointsSoA.get(), d_clusters.get(), d_membership.get());
             timer_.stop();
             time = timer_.elapsedTime();
-            std::cout << "update clusters time " << time << " msec" << std::endl;
-            ///works todo maybe O(N*k*n) memory
+            Logger::debug("cluster update time " + std::to_string(time) + " msec");
             counter++;
-            printf("iteration %d\n", counter);
+            requestNextRender(d_points, d_clusters, d_membership);
         }
 
 
@@ -90,7 +97,8 @@ void SumClustersImpl::run() {
         CUDA_CHECK(cudaMemcpy(c_clusters_, d_clusters.get(), n_ * k_ * sizeof(double), cudaMemcpyDeviceToHost));
         CUDA_CHECK(cudaMemcpy(c_membership_, d_membership.get(), N_ * sizeof(int), cudaMemcpyDeviceToHost));
         fullTime_.stop();
-        Logger::debug("entire algorithm part elapsed: " + std::to_string(fullTime_.elapsedTime()) + "milliseconds");
+        Logger::debug("entire algorithm part elapsed: " + std::to_string(fullTime_.elapsedTime()) + " milliseconds");
+        cedeControlToVisualization(d_points, d_clusters, d_membership);
     }
     catch (CudaException& e) {
         Logger::error(e.what());

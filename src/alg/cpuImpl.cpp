@@ -10,6 +10,7 @@
 #include <app/logger.hpp>
 
 void CpuImpl::run() {
+    Logger::info("Running CPU algorithm");
     //host variables init
     //c_points, c_clusters and c_membership already initialized
     //c_points is N * n in AoS mode
@@ -57,8 +58,7 @@ void CpuImpl::run() {
         requestNextRender(render_points, render_clusters, render_membership);
     }
 
-    ++counter;
-    printf("iteration %d\n", counter);
+    printf("precomputing\n");
     while (true) {
         c_membershipChanges = 0;
         updatePoints(&c_membershipChanges, c_points_, c_clusters_, c_membership_, c_clusterSums, c_clusterCount);
@@ -78,7 +78,7 @@ void CpuImpl::run() {
     delete[] c_clusterSums;
     delete[] c_clusterCount;
     fullTime_.stop();
-    Logger::debug("entire algorithm part elapsed: " + std::to_string(fullTime_.elapsedTime()) + "milliseconds");
+    Logger::info("entire algorithm part elapsed: " + std::to_string(fullTime_.elapsedTime()) + "milliseconds");
     cedeControlToVisualization(render_points, render_clusters, render_membership);
 }
 

@@ -21,6 +21,7 @@
 
 void LiveAverageImpl::run() {
     try {
+        Logger::info("Running Live average GPU algorithm");
         fullTime_.start();
         //host variables init
         //c_points, c_clusters and c_membership already initialized
@@ -70,8 +71,8 @@ void LiveAverageImpl::run() {
         clusterUpdate(d_points.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
         timer_.stop();
         time = timer_.elapsedTime();
-        std::cout << "initial sum time " << time << " msec" << std::endl;
-        printf("iteration %d\n", counter);
+        Logger::debug("initial sum time " + std::to_string(time) + " msec");
+        Logger::info("iteration " + std::to_string(counter) + " initial sums and count computed");
 
         requestNextRender(d_points, d_clusters, d_membership);
 
@@ -83,7 +84,8 @@ void LiveAverageImpl::run() {
             d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
             timer_.stop();
             time = timer_.elapsedTime();
-            std::cout << "point update time " << time << " msec" << std::endl;
+            Logger::debug("point update time " + std::to_string(time) + " msec");
+            Logger::info("iteration " + std::to_string(counter) + ", changes: " + std::to_string(*c_membershipChanges));
             if (counter >= maxIterations_ || *c_membershipChanges <= membershipChangesThreshold_) {
                 break;
             }
@@ -91,9 +93,8 @@ void LiveAverageImpl::run() {
             clusterUpdate(d_points.get(), d_clusters.get(), d_clusterSums.get(), d_clusterCount.get());
             timer_.stop();
             time = timer_.elapsedTime();
-            std::cout << "cluster update time " << time << " msec" << std::endl;
+            Logger::debug("cluster update time " + std::to_string(time) + " msec");
             counter++;
-            printf("iteration %d\n", counter);
             requestNextRender(d_points, d_clusters, d_membership);
         }
 
@@ -101,7 +102,8 @@ void LiveAverageImpl::run() {
         CUDA_CHECK(cudaMemcpy(c_clusters_, d_clusters.get(), n_ * k_ * sizeof(double), cudaMemcpyDeviceToHost));
         CUDA_CHECK(cudaMemcpy(c_membership_, d_membership.get(), N_ * sizeof(int), cudaMemcpyDeviceToHost));
         fullTime_.stop();
-        Logger::debug("entire algorithm part elapsed: " + std::to_string(fullTime_.elapsedTime()) + "milliseconds");
+        Logger::debug("entire algorithm part elapsed: " + std::to_string(fullTime_.elapsedTime()) + " milliseconds");
+        cedeControlToVisualization(d_points, d_clusters, d_membership);
     }
     catch (CudaException& e) {
         Logger::error(e.what());

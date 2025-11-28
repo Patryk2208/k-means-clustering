@@ -53,12 +53,22 @@ app_("Parallel k-means algorithm on cuda", "KMeans") {
 
 ProgramConfig& DataParser::parse(int argc, char **argv) {
     try {
+        auto start = std::chrono::high_resolution_clock::now();
         app_.parse(argc, argv);
         Logger::verbosity = appConfig_.verbose_ ? 1 : 0;
         getDataFromFile();
         if (appConfig_.display_ && !(appConfig_.data_.n_ == 2 || appConfig_.data_.n_ == 3)) {
             throw std::runtime_error("Can only display 2 or 3 dimensions");
         }
+        Logger::info("Reading data to CPU ...");
+        Logger::info("data format: " + appConfig_.fileFormat_);
+        Logger::info("data type: double");
+        Logger::info("computation method: " + appConfig_.computationMethod_);
+        Logger::info("number of points: " + std::to_string(appConfig_.data_.N_));
+        Logger::info("number of dimensions: " + std::to_string(appConfig_.data_.n_));
+        Logger::info("number of clusters: " + std::to_string(appConfig_.data_.k_));
+        auto end = std::chrono::high_resolution_clock::now();
+        Logger::info("data parsing time(ms): " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count()));
     }
     catch (const CLI::ParseError &e) {
         Logger::error(e.what());
@@ -86,7 +96,7 @@ void DataParser::getDataFromFile() {
         throw std::runtime_error("Invalid data loaded from file");
     }
 
-    Logger::info(std::format("Successfully loaded {} points with {} dimensions, {} clusters\n", appConfig_.data_.N_,
+    Logger::debug(std::format("Successfully loaded {} points with {} dimensions, {} clusters\n", appConfig_.data_.N_,
                               appConfig_.data_.n_, appConfig_.data_.k_));
 }
 

@@ -150,3 +150,39 @@ add_test(NAME Correctness_test_gpu_sum
         COMMAND KMeans bin gpu2 ../tests/KMeans_files/points_5mln_4d_5c.dat ../tests/correctness_test_gpu_sum_results.txt -v
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 )
+
+add_test(NAME Display_2d_small_gpu1_test
+        COMMAND KMeans txt gpu1 ../tests/2d_small_display_test.txt ../tests/2d_small_display_test_results.txt -v -d
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+set_tests_properties(Display_2d_small_gpu1_test
+        PROPERTIES
+        ENVIRONMENT "__NV_PRIME_RENDER_OFFLOAD=1;__GLX_VENDOR_LIBRARY_NAME=nvidia;__VK_LAYER_NV_optimus=NVIDIA_only"
+)
+
+add_test(NAME Display_3d_small_gpu1_test
+        COMMAND KMeans txt gpu1 ../tests/3d_small_display_test.txt ../tests/3d_small_display_test_results.txt -v -d
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+set_tests_properties(Display_3d_small_gpu1_test
+        PROPERTIES
+        ENVIRONMENT "__NV_PRIME_RENDER_OFFLOAD=1;__GLX_VENDOR_LIBRARY_NAME=nvidia;__VK_LAYER_NV_optimus=NVIDIA_only"
+)
+
+add_test(NAME Display_2d_small_gpu2_test
+        COMMAND KMeans txt gpu2 ../tests/2d_small_display_test.txt ../tests/2d_small_display_test_results.txt -v -d
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+set_tests_properties(Display_2d_small_gpu2_test
+        PROPERTIES
+        ENVIRONMENT "__NV_PRIME_RENDER_OFFLOAD=1;__GLX_VENDOR_LIBRARY_NAME=nvidia;__VK_LAYER_NV_optimus=NVIDIA_only"
+)
+
+add_test(NAME Display_3d_small_gpu2_test
+        COMMAND KMeans txt gpu2 ../tests/3d_small_display_test.txt ../tests/3d_small_display_test_results.txt -v -d
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+set_tests_properties(Display_3d_small_gpu2_test
+        PROPERTIES
+        ENVIRONMENT "__NV_PRIME_RENDER_OFFLOAD=1;__GLX_VENDOR_LIBRARY_NAME=nvidia;__VK_LAYER_NV_optimus=NVIDIA_only"
+)
