@@ -8,7 +8,9 @@
 
 class Logger {
 public:
-    static int verbosity;
+    static int verbosity_;
+
+    static std::string logFile_;
 
     static void debug(const std::string& msg);
 

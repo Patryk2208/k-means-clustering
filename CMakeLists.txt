@@ -186,3 +186,51 @@ set_tests_properties(Display_3d_small_gpu2_test
         PROPERTIES
         ENVIRONMENT "__NV_PRIME_RENDER_OFFLOAD=1;__GLX_VENDOR_LIBRARY_NAME=nvidia;__VK_LAYER_NV_optimus=NVIDIA_only"
 )
+
+add_test(NAME Display_2d_medium_gpu1_test
+        COMMAND KMeans txt gpu1 ../tests/mediumTest_display_2d.txt ../tests/thrash.txt -v -d
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+set_tests_properties(Display_2d_medium_gpu1_test
+        PROPERTIES
+        ENVIRONMENT "__NV_PRIME_RENDER_OFFLOAD=1;__GLX_VENDOR_LIBRARY_NAME=nvidia;__VK_LAYER_NV_optimus=NVIDIA_only"
+)
+
+add_test(NAME Display_3d_medium_gpu1_test
+        COMMAND KMeans txt gpu1 ../tests/mediumTest_display_3d.txt ../tests/thrash.txt -v -d
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+set_tests_properties(Display_3d_medium_gpu1_test
+        PROPERTIES
+        ENVIRONMENT "__NV_PRIME_RENDER_OFFLOAD=1;__GLX_VENDOR_LIBRARY_NAME=nvidia;__VK_LAYER_NV_optimus=NVIDIA_only"
+)
+
+add_test(NAME Big_n_test_gpu_la
+        COMMAND KMeans bin gpu1 ../tests/bigTest_big_n.dat ../tests/thrash.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+add_test(NAME Big_k_test_gpu_la
+        COMMAND KMeans bin gpu1 ../tests/bigTest_big_k.dat ../tests/thrash.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+add_test(NAME Big_N_test_gpu_la
+        COMMAND KMeans bin gpu1 ../tests/bigTest_big_N.dat ../tests/thrash.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+add_test(NAME Big_n_test_gpu_sum
+        COMMAND KMeans bin gpu2 ../tests/bigTest_big_n.dat ../tests/thrash.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+add_test(NAME Big_k_test_gpu_sum
+        COMMAND KMeans bin gpu2 ../tests/bigTest_big_k.dat ../tests/thrash.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)
+
+add_test(NAME Big_N_test_gpu_sum
+        COMMAND KMeans bin gpu2 ../tests/bigTest_big_N.dat ../tests/thrash.txt -v
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+)

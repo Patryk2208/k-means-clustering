@@ -7,7 +7,7 @@
 
 #define MIN_POINTS 2
 #define MAX_POINTS 5e7
-#define MIN_DIMENSIONS 2
+#define MIN_DIMENSIONS 1
 #define MAX_DIMENSIONS 20
 #define MIN_CLUSTERS 2
 #define MAX_CLUSTERS 20

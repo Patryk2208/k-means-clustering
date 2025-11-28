@@ -33,6 +33,9 @@ app_("Parallel k-means algorithm on cuda", "KMeans") {
         ->required()
         ->check(CLI::ExistingFile);
 
+    app_.add_option("log_file", appConfig_.logFile_, "Log file")
+        ->check(CLI::ExistingFile);
+
     app_.add_option("maxIter", appConfig_.maxIterations_,
         "Maximum number of iterations of the k-means algorithm")
         ->check(CLI::Range(0, 500))
@@ -55,7 +58,7 @@ ProgramConfig& DataParser::parse(int argc, char **argv) {
     try {
         auto start = std::chrono::high_resolution_clock::now();
         app_.parse(argc, argv);
-        Logger::verbosity = appConfig_.verbose_ ? 1 : 0;
+        Logger::verbosity_ = appConfig_.verbose_ ? 1 : 0;
         getDataFromFile();
         if (appConfig_.display_ && !(appConfig_.data_.n_ == 2 || appConfig_.data_.n_ == 3)) {
             throw std::runtime_error("Can only display 2 or 3 dimensions");
@@ -229,4 +232,16 @@ void DataParser::writeResults(const int* membership, const double* clusters) {
     
     Logger::info(std::format("Results format: {} centroids + {} assignments = {} total lines",
                      appConfig_.data_.k_, appConfig_.data_.N_, appConfig_.data_.k_ + appConfig_.data_.N_));
+}
+
+void DataParser::writeLog() const {
+    auto filename = appConfig_.logFile_;
+    std::ofstream out(filename, std::ios::app);
+    if (!out) {
+        std::cerr << "Error: cannot open log file " << filename << std::endl;
+        return;
+    }
+
+    out << "-----------------NextLog-------------------" << std::endl;
+    out << Logger::logFile_ << "\n";
 }

@@ -10,6 +10,7 @@
 struct ProgramConfig {
     std::string inputFile_;
     std::string outputFile_;
+    std::string logFile_;
     AlgData data_;
     int maxIterations_ = 0;
     int threshold_ = 0;

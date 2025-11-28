@@ -20,6 +20,7 @@ public:
     void readTextData();
 
     void writeResults(const int* membership, const double* clusters);
+    void writeLog() const;
 };
 
 #endif //DATAPARSER_HPP

@@ -231,7 +231,7 @@ void OpenGlRenderer<2>::updateViewMatrix() {
 
 template<>
 void OpenGlRenderer<3>::updateViewMatrix() {
-    glm::vec3 cameraPos(camera_.pitch_, camera_.yaw_, camera_.radius_);
+    glm::vec3 cameraPos(camera_.yaw_, camera_.pitch_, camera_.radius_);
     glm::vec3 target(camera_.centerX_, camera_.centerY_,camera_.centerZ_);
     glm::vec3 up(0.0f, 1.0f, 0.0f);
 
