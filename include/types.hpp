@@ -1,6 +1,5 @@
 //
 // Created by patryk on 11/15/25.
-//
 
 #ifndef TYPES_HPP
 #define TYPES_HPP
@@ -12,6 +11,9 @@
 #define MIN_CLUSTERS 2
 #define MAX_CLUSTERS 20
 
+/**
+ * defines the layout of the input file read by the cpu
+ */
 struct AlgData {
     int N_; // points count
     int n_; //dimensions of a point

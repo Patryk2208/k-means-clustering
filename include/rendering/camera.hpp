@@ -5,6 +5,10 @@
 #ifndef CAMERA_HPP
 #define CAMERA_HPP
 
+/*
+ * Simple camera for openGL visualization
+ */
+
 struct CameraCommon {
     bool isDragging_ = false;
     double lastMouseX_ = 0.0;

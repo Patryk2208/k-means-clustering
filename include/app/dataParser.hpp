@@ -1,6 +1,5 @@
 //
 // Created by patryk on 11/15/25.
-//
 
 #ifndef DATAPARSER_HPP
 #define DATAPARSER_HPP
@@ -8,6 +7,9 @@
 #include "CLI/App.hpp"
 
 
+/**
+ * Simple data parsing interface for the cli using cli11 library
+ */
 class DataParser {
     CLI::App app_;
     ProgramConfig appConfig_;

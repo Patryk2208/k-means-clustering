@@ -22,6 +22,12 @@ __global__ void membershipChanges(
     const int* d_membership
     );
 
+/**
+ * Simple reduction
+ * @param size
+ * @param d_input
+ * @param d_output
+ */
 __global__ void countMembershipChanges(
     int size,
     int* d_input,
@@ -38,7 +44,15 @@ __global__ void preparePointsForSumReduction(
     double* d_pointsCopy
     );
 
-//todo make template
+
+/**
+ * 2-dimensional reduction that reduces all dimension of an array of points in parallel
+ * @param N
+ * @param k
+ * @param n
+ * @param d_input
+ * @param d_blockResults
+ */
 __global__ void reducePoints(
     int N,
     int k,

@@ -1,6 +1,5 @@
 //
 // Created by patryk on 11/24/25.
-//
 
 #ifndef OPENGLRENDERER_HPP
 #define OPENGLRENDERER_HPP
@@ -11,17 +10,34 @@
 #include <macros.cuh>
 #include <types.hpp>
 
+/**
+ * Base rendering class for proper interface interaction with the algorithm class
+ */
 class BaseRenderer {
 public:
     virtual ~BaseRenderer() {}
+    /**
+     * Accepts confirmation that the resources are initialized
+     */
     virtual void startRenderer() = 0;
+    /**
+     * Simple frame change in the animation
+     */
     virtual void changeFrame() = 0;
+    /**
+     * Starts a normal openGL interactive visualization
+     */
     virtual void startDecoupled() = 0;
     virtual CudaResource<double> registerCudaResourcePoints(size_t size) = 0;
     virtual CudaResource<double> registerCudaResourceClusters(size_t size) = 0;
     virtual CudaResource<int> registerCudaResourceMembership(size_t size) = 0;
 };
 
+/**
+ * Concrete implementation of the renderer, just a simple openGL pipeline only for either 2D or 3D visualization of
+ * points, clusters, memberships
+ * @tparam Dim the dimension of each point
+ */
 template<int Dim>
 class OpenGlRenderer final : public BaseRenderer {
     static_assert(Dim == 2 || Dim == 3, "OpenGlRenderer can only display 2 or 3 dimensions");

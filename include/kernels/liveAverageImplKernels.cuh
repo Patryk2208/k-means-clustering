@@ -14,6 +14,19 @@ __global__ void calculateInitialMemberships(
     const double *d_clusters
     );
 
+/**
+ * Calculates the distance from the centroids, then if membership was changed, it updates the block-scoped counters for
+ * membership changes, cluster sums and cluster counts, then at the end, it updates the global counters once
+ * @param N
+ * @param k
+ * @param n
+ * @param d_membershipChanges
+ * @param d_points
+ * @param d_clusters
+ * @param d_membership
+ * @param d_clusterSums
+ * @param d_clusterCount
+ */
 __global__ void updatePoints(
     int N,
     int k,

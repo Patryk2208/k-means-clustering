@@ -10,6 +10,9 @@
 #include <memory>
 #include <string>
 
+/*
+ * Macros for elegant cuda error handling
+ */
 
 class CudaException : public std::runtime_error {
 public:
@@ -49,7 +52,11 @@ private:
 #define KERNEL_CHECK() CUDA_CHECK_LAST_ERROR()
 
 
-//RAII
+/**
+ * Elegant RAII wrapper for cuda memory allocation
+ * Also modified to work as a wrapper for cuda-openGL interop memory manager
+ * @tparam T type of the resource
+ */
 template<typename T>
 class CudaResource {
     T* resource_;

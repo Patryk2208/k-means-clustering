@@ -1,11 +1,13 @@
 //
 // Created by patryk on 11/15/25.
-//
 
 #ifndef LOGGER_HPP
 #define LOGGER_HPP
 #include <iostream>
 
+/**
+ * Simple static Logger for varying verbosity and storing teh logFile string
+ */
 class Logger {
 public:
     static int verbosity_;

@@ -52,6 +52,7 @@ void CpuImpl::run() {
     updateClusters(c_points_, c_clusters_, c_clusterSums, c_clusterCount);
 
     {
+        //we have to copy the current progress
         CUDA_CHECK(cudaMemcpy(render_points.get(), c_points_, N_ * n_ * sizeof(double), cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(render_clusters.get(), c_clusters_, k_ * n_ * sizeof(double), cudaMemcpyHostToDevice));
         CUDA_CHECK(cudaMemcpy(render_membership.get(), c_membership_, N_ * sizeof(int), cudaMemcpyHostToDevice));

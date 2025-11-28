@@ -1,12 +1,14 @@
 //
 // Created by patryk on 11/15/25.
-//
 
 #ifndef APPCONFIG_HPP
 #define APPCONFIG_HPP
 #include <string>
 #include "types.hpp"
 
+/**
+ * Helper struct containing the parameters of the cli
+ */
 struct ProgramConfig {
     std::string inputFile_;
     std::string outputFile_;

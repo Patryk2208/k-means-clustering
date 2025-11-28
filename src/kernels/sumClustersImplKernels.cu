@@ -86,21 +86,16 @@ __global__ void countMembershipChanges(
         shmAdd = d_input[pointId + blockDim.x];
     }
     d_inputShared[threadIdx.x] = d_input[pointId] + shmAdd;
-    //printf("blockId=%d, at pointId=%d, at %d, loaded %d from %d\n", blockIdx.x, pointId, threadIdx.x, d_input[pointId], pointId);
-
     __syncthreads();
 
     for (auto offset = blockDim.x / 2; offset > 0; offset >>= 1) {
         if (threadIdx.x < offset && pointId + offset < size) {
             d_inputShared[threadIdx.x] += d_inputShared[threadIdx.x + offset];
-            //printf("blockId=%d, at pointId=%d, offset=%d, so to [%d]:%d added [%d]:%d\n", blockIdx.x,
-            //    pointId, offset, threadIdx.x, d_inputShared[threadIdx.x], threadIdx.x + offset, d_inputShared[threadIdx.x + offset]);
         }
         __syncthreads();
     }
 
     if (threadIdx.x == 0) {
-        //printf("blockId=%d, at res %d writing %d at %d\n", blockIdx.x, blockIdx.x, d_inputShared[threadIdx.x], threadIdx.x);
         d_output[blockIdx.x] = d_inputShared[threadIdx.x];
     }
 }
@@ -155,23 +150,17 @@ __global__ void reducePoints(
         shmAdd = d_input[dimId * N + pointId + blockDim.x];
     }
     d_inputShared[threadIdx.y * blockDim.x + threadIdx.x] = d_input[dimId * N + pointId] + shmAdd;
-    //printf("blockId=%d, at pointId=%d, dimId=%d, at %d, loaded %f from %d\n", blockIdx.x, pointId, dimId, threadIdx.y * blockDim.x + threadIdx.x, d_input[dimId * N + pointId], dimId * N + pointId);
-
     __syncthreads();
 
     for (auto offset = blockDim.x / 2; offset > 0; offset >>= 1) {
         if (threadIdx.x < offset && pointId + offset < N) {
             d_inputShared[threadIdx.y * blockDim.x + threadIdx.x] += d_inputShared[
                 threadIdx.y * blockDim.x + threadIdx.x + offset];
-            //printf("blockId=%d, at pointId=%d, dimId=%d, offset=%d, so in block threadIdx.x=%d, threadIdx.y=%d, to [%d]:%f added [%d]:%f\n", blockIdx.x,
-            //    pointId, dimId, offset, threadIdx.x, threadIdx.y, threadIdx.y * blockDim.x + threadIdx.x, d_inputShared[threadIdx.y * blockDim.x + threadIdx.x],
-            //    threadIdx.y * blockDim.x + threadIdx.x + offset, d_inputShared[threadIdx.y * blockDim.x + threadIdx.x + offset]);
         }
         __syncthreads();
     }
 
     if (threadIdx.x == 0) {
-        //printf("blockId=%d, dimId=%d, threadIdx.x=%d, at res %d writing %f at %d\n", blockIdx.x, dimId, threadIdx.x, dimId * gridDim.x + blockIdx.x, d_inputShared[threadIdx.y * blockDim.x + threadIdx.x], threadIdx.y * blockDim.x + threadIdx.x);
         d_blockResults[dimId * gridDim.x + blockIdx.x] = d_inputShared[threadIdx.y * blockDim.x + threadIdx.x];
     }
 }
