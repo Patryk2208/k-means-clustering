@@ -8,11 +8,11 @@ project(k_means_clustering LANGUAGES CXX C CUDA)
 ####set(CUDAToolkit_FIND_REQUIRED_CUDA TRUE)
 ####set(CUDAToolkit_ROOT "/usr/local/cuda-13.0")
 
-####if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-####    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address -fno-omit-frame-pointer")
-####    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=undefined")
-####    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=address -fsanitize=undefined")
-####endif()
+#[[if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address -fno-omit-frame-pointer")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=undefined")
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=address -fsanitize=undefined")
+endif()]]
 
 include(CTest)
 enable_testing()
